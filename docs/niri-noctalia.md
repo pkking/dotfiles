@@ -99,14 +99,15 @@ else
   echo "No GUI override at $settings"
 fi
 
-# 6. systemd 重新读取 unit，再启用并立即启动
+# 6. systemd 重新读取 unit，停止旧实例，再启用并立即启动
 systemctl --user daemon-reload
+pkill -x noctalia
 systemctl --user enable --now noctalia.service
 ```
 
-只有检查并处理该 override 后，才判断主题和桌面设置是否按 managed template 生效。应用与 service 启动之间可能短暂没有顶栏；不要再手动运行 `noctalia -d`，避免双实例。该 unit 基于 `/usr/share/noctalia/assets/noctalia.service`，`Type=notify`、`Restart=on-failure`、`WantedBy=niri.service`。由 systemd 管理可避免 Niri XDG-autostart 与托盘时序竞态，崩溃后自动重启并拥有独立 cgroup，也使 Noctalia `[shell].launch_apps_as_systemd_services` 生效。完成后可检查 `systemctl --user status noctalia.service` 和 `journalctl --user -u noctalia.service`。
+`pkill` 这一步是必要的：Niri 会热加载配置，但 `spawn-at-startup` 只在会话启动时执行，因此移除它不会停止已经运行的 Noctalia；若直接启用 unit，可能出现双顶栏，或第二个实例因单实例限制而拒绝启动。只有检查并处理该 override 后，才判断主题和桌面设置是否按 managed template 生效。应用与 service 启动之间可能短暂没有顶栏。迁移完成后 Noctalia shell 必须由 systemd 管理，**不要手动运行 `noctalia -d`**。该 unit 基于 `/usr/share/noctalia/assets/noctalia.service`，`Type=notify`、`Restart=on-failure`、`WantedBy=niri.service`。由 systemd 管理可避免 Niri XDG-autostart 与托盘时序竞态，崩溃后自动重启并拥有独立 cgroup，也使 Noctalia `[shell].launch_apps_as_systemd_services` 生效。完成后可检查 `systemctl --user status noctalia.service` 和 `journalctl --user -u noctalia.service`。
 
-**回滚：**先 `systemctl --user disable --now noctalia.service`，再恢复 Niri `spawn-at-startup "noctalia"` 并移除/还原 unit；需要还原原文件时，从上述 `$backup` 时间戳目录恢复 `niri/`、`noctalia/`（以及存在时的 `settings.toml.before`）；重新加载 Niri 配置。这样回到 compositor 启动 Noctalia 的方式。不要只停止 unit 而保留 Niri 配置在 systemd 模式，否则下次登录不会启动 shell.
+**回滚：**先 `systemctl --user disable --now noctalia.service`，再恢复 Niri `spawn-at-startup "noctalia"` 并移除/还原 unit；需要还原原文件时，从上述 `$backup` 时间戳目录恢复 `niri/`、`noctalia/`（以及存在时的 `settings.toml.before`），并重新加载 Niri 配置。最后重新启动 shell：重新登录，或在当前会话手动运行一次 `noctalia -d`。这样回到 compositor 启动 Noctalia 的方式。
 
 ## 快捷键
 

@@ -228,6 +228,14 @@ class NiriConfigContractTests(unittest.TestCase):
             )), "")
             self.assertTrue(entry, f"{key} bind must exist")
             self.assertRegex(entry, r"allow-when-locked\s*=\s*true", f"{key} must remain available while locked")
+        for key, fallback in (
+            ("XF86AudioRaiseVolume", "wpctl set-volume"),
+            ("XF86AudioLowerVolume", "wpctl set-volume"),
+            ("XF86AudioMute", "wpctl set-mute"),
+            ("XF86MonBrightnessUp", "brightnessctl"),
+            ("XF86MonBrightnessDown", "brightnessctl"),
+        ):
+            self.assertTrue(_has_bind(content, key, fallback), f"{key} must contain {fallback} fallback")
         self.assertRegex(self.config, r"(?m)^cursor\s*\{", "cursor block must exist")
         cursor = _blocks(self.config, "cursor")
         self.assertTrue(cursor and "breeze_cursors" in cursor[0] and re.search(r"\bsize\s+24\b", cursor[0]),
