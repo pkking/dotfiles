@@ -1,6 +1,6 @@
 # Niri + Noctalia：Tokyo Night 双屏桌面
 
-配置适配本机 Niri 26.04 / Noctalia 5.6.0。使用原生 TOML、锁屏和空闲管理，不依赖旧版 Quickshell IPC、swayidle 或终端屏保。Noctalia 由 systemd user unit 托管；Niri 配置 include 的色彩文件由 Noctalia 的 palette template 更新。本文描述目标配置和手动部署流程，不代表已经在本机应用或验收。
+配置适配本机 Niri 26.04 / Noctalia 5.6.0。使用原生 TOML、锁屏和空闲管理，不依赖旧版 Quickshell IPC、swayidle 或终端屏保。Noctalia 由 systemd user unit 托管；Niri 配置 include 的色彩文件由 Noctalia 的 palette template 更新。本文描述目标配置和手动部署流程；本机部分运行行为已由操作者手工验证，范围见下文，其余验收项仍未验证。
 
 ## 效果
 
@@ -182,9 +182,18 @@ python3 -B -m unittest discover -s tests -p 'test_*.py'
 
 测试套件包含新的 Niri config contract test，并覆盖已协调更新的 Noctalia contract。需要验证运行时的命令（不是静态验收）包括 `niri msg outputs`、`systemctl --user status noctalia.service` 和 `noctalia msg wallpaper-get DP-1` / `HDMI-A-1`。
 
+### 本机已手工验证（操作者，2026-11-25）
+
+以下为操作者在本机 live session 的手工验证，不是自动化测试覆盖：
+
+- 新窗口会打开在鼠标指针所在的显示器；`focus-follows-mouse max-scroll-amount="0%"` 在两个输出上按预期工作。
+- 音量和亮度媒体键可用，包括 session 锁定时；它们经由 `noctalia msg ... || wpctl/brightnessctl ...` 处理。
+- `Alt+Tab` / `Alt+Shift+Tab` 会打开 Noctalia window switcher。
+- `Super+Shift+Comma` 会以 floating `1080x920` 窗口打开 Noctalia settings，而不是作为 tiled column。
+
 ### 本机未验收
 
-静态校验不代表 live session 已验收。模糊效果的实际观感、PAM 解锁、monitor hotplug、suspend，以及迁移到 systemd unit 均**尚未验证**；不要据此声称已部署成功。
+静态校验不代表 live session 的其他行为已验收。窗口模糊效果的实际观感（仅启用状态有配置依据）、monitor hotplug/disconnect、suspend/resume，以及 idle lock 后通过 PAM 解锁的具体行为仍**尚未验证**；锁定时媒体键可用不代表已验证 PAM 解锁。其他机器上的行为也未验证。不要据此声称这些项目已验收。
 
 `~/.config/niri/dms/` 可能留有 DankMaterialShell 的旧 drop-ins（`outputs.kdl`、`layout.kdl`、`wpblur.kdl` 等），managed config 不 include 它们。本次不编辑或删除这些遗留文件。
 
