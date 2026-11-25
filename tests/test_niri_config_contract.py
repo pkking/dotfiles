@@ -262,6 +262,8 @@ class NiriConfigContractTests(unittest.TestCase):
     def test_noctalia_is_started_by_systemd_not_niri(self) -> None:
         self.assertNotRegex(self.config, r'(?m)^\s*spawn-at-startup\s+"noctalia"',
                             "spawn-at-startup noctalia must be removed")
+        self.assertNotRegex(self.config, r"/opt/v2rayn-bin/v2rayN",
+                            "removed v2rayN must not be spawned by the managed Niri config")
         service_path = ROOT / "dotfiles/dot_config/systemd/user/noctalia.service"
         self.assertTrue(service_path.is_file(), "managed noctalia.service must exist")
         service = service_path.read_text(encoding="utf-8")
