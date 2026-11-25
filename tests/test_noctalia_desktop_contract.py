@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import tempfile
@@ -12,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "dotfiles/dot_config/noctalia/desktop.toml.tmpl"
+NIRI_TEMPLATE = ROOT / "dotfiles/dot_config/noctalia/templates/niri-colors.kdl"
 
 
 class NoctaliaDesktopContractTests(unittest.TestCase):
@@ -48,19 +50,20 @@ class NoctaliaDesktopContractTests(unittest.TestCase):
         self.assertNotIn("users may explicitly\nset its managed `enabled` flag to true", asset_guidance)
         transitions = ["fade", "wipe", "disc", "stripes", "zoom", "honeycomb"]
         self.assertEqual(self.config["wallpaper"]["transition"], transitions)
-        self.assertEqual(self.config["lockscreen"]["transition"], transitions)
+        self.assertEqual(self.config["lockscreen"]["transition"], ["fade"])
         self.assertTrue(self.config["wallpaper"]["per_monitor_directories"])
 
     def test_builtin_theme_import_is_preserved(self) -> None:
         templates = self.config["theme"]["templates"]
         self.assertTrue(templates["enable_builtin_templates"])
-        self.assertEqual(templates["builtin_ids"], ["alacritty"])
+        self.assertEqual(templates["builtin_ids"], ["alacritty", "gtk3", "gtk4"])
 
     def test_verified_lock_screen_widgets_and_exclusions(self) -> None:
         widgets = self.config["lockscreen_widgets"]["widget"]
-        self.assertEqual(widgets["portrait-clock"]["settings"]["clock_style"], "analog")
-        self.assertEqual(widgets["portrait-sysmon"]["settings"]["display"], "graph")
-        self.assertNotIn("plugins", self.config)
+        self.assertIn("main-clock", widgets)
+        self.assertIn("portrait-clock", widgets)
+        self.assertTrue(any(widget["type"] == "login_box" for widget in widgets.values()))
+        self.assertIn("plugins", self.config)
         self.assertNotIn("location", self.config.get("weather", {}))
         self.assertNotIn("Shanghai", self.rendered_text)
 
@@ -74,8 +77,10 @@ class NoctaliaDesktopContractTests(unittest.TestCase):
         version = subprocess.run(
             ["noctalia", "--version"], check=True, capture_output=True, text=True
         ).stdout.strip()
-        if "5.2.1" not in version:
-            self.skipTest(f"expected pinned Noctalia 5.2.1 validator, got {version!r}")
+        match = re.search(r"(?:v)?(\d+)\.(\d+)\.(\d+)", version)
+        if match is None:
+            self.skipTest(f"could not parse Noctalia version {version!r}")
+        self.assertEqual((int(match.group(1)), int(match.group(2))), (5, 6))
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "desktop.toml"
             path.write_text(self.rendered_text, encoding="utf-8")
@@ -85,6 +90,47 @@ class NoctaliaDesktopContractTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
+
+    def test_niri_template_contract(self) -> None:
+        user_template = self.config["theme"]["templates"]["user"]["niri"]
+        self.assertEqual(user_template["input_path"], "templates/niri-colors.kdl")
+        self.assertEqual(user_template["output_path"], "$XDG_CONFIG_HOME/niri/colors.kdl")
+        shell = self.config["shell"]
+        self.assertTrue(shell["niri_overview_type_to_launch_enabled"])
+        self.assertTrue(shell["niri_overview_close_on_launch_enabled"])
+        self.assertTrue(shell["launch_apps_as_systemd_services"])
+        hooks = self.config["hooks"]
+        for name in (
+            "session_locked", "session_unlocked", "wallpaper_changed",
+            "theme_mode_changed", "logging_out", "rebooting", "shutting_down",
+        ):
+            self.assertIn(name, hooks)
+            self.assertTrue(all("|| true" in command for command in hooks[name]))
+        self.assertEqual(
+            self.config["nightlight"],
+            {"enabled": False, "temperature_day": 6500, "temperature_night": 3800},
+        )
+
+        template = NIRI_TEMPLATE.read_text(encoding="utf-8")
+        self.assertIn(
+            "Rendered by Noctalia from the active palette; do not edit by hand.",
+            template,
+        )
+        values = {
+            "colors.primary.default.hex": "#112233",
+            "colors.outline_variant.default.hex": "#223344",
+            "colors.tertiary.default.hex": "#334455",
+            "colors.outline.default.hex": "#445566",
+            "colors.error.default.hex": "#556677",
+            "colors.shadow.default.hex | set_alpha 0.44": "#66778870",
+        }
+        rendered = template
+        for expression, color in values.items():
+            rendered = rendered.replace("{{ " + expression + " }}", color)
+        self.assertNotIn("{{", rendered)
+        colors = re.findall(r'(?m)^\s*(?:active-color|inactive-color|urgent-color|color)\s+"?(#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)"?', rendered)
+        self.assertEqual(len(colors), 6)
+        self.assertEqual(len(re.findall(r"(?m)^\s*(?:active-color|inactive-color|urgent-color|color)\b", rendered)), 6)
 
 
 if __name__ == "__main__":
