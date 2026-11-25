@@ -183,6 +183,21 @@ class NiriConfigContractTests(unittest.TestCase):
         ):
             self.assertRegex(colors, expression, message)
 
+    def test_focus_follows_mouse_contract(self) -> None:
+        inputs = _blocks(self.config, "input")
+        self.assertTrue(inputs, "Niri config must contain an input block")
+        input_config = _flat(_without_line_comments(inputs[0]))
+        self.assertRegex(
+            input_config,
+            r'\bfocus-follows-mouse\s+max-scroll-amount\s*=\s*"0%"',
+            'input must enable focus-follows-mouse with max-scroll-amount="0%"',
+        )
+        self.assertNotRegex(
+            _without_line_comments(self.config),
+            r"\boutputs-only\s*=",
+            "outputs-only is not supported by installed niri 26.04",
+        )
+
     def test_niri_and_noctalia_rules(self) -> None:
         debug = _blocks(self.config, "debug")
         self.assertTrue(debug, "debug block must enable XDG activation compatibility")

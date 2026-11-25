@@ -66,9 +66,10 @@ input {
     // Uncomment this to make the mouse warp to the center of newly focused windows.
     // warp-mouse-to-focus
 
-    // Focus windows and outputs automatically when moving the mouse into them.
-    // Setting max-scroll-amount="0%" makes it work only on windows already fully on screen.
-    // focus-follows-mouse max-scroll-amount="0%"
+    // New windows open on the focused output; this makes the focused output follow the pointer,
+    // so new windows open on the monitor under the mouse. 0% prevents hover-triggered view scrolling.
+    // outputs-only=true would switch monitors without focusing windows, but needs niri newer than 26.04.
+    focus-follows-mouse max-scroll-amount="0%"
 }
 
 // You can configure outputs by their name, which you can find
