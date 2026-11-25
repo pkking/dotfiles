@@ -195,7 +195,7 @@ python3 -B -m unittest discover -s tests -p 'test_*.py'
 
 静态校验不代表 live session 的其他行为已验收。窗口模糊效果的实际观感（仅启用状态有配置依据）、monitor hotplug/disconnect、suspend/resume，以及 idle lock 后通过 PAM 解锁的具体行为仍**尚未验证**；锁定时媒体键可用不代表已验证 PAM 解锁。其他机器上的行为也未验证。不要据此声称这些项目已验收。
 
-`~/.config/niri/dms/` 可能留有 DankMaterialShell 的旧 drop-ins（`outputs.kdl`、`layout.kdl`、`wpblur.kdl` 等），managed config 不 include 它们。本次不编辑或删除这些遗留文件。
+已核实本机未安装 DankMaterialShell（DMS），且 chezmoi-managed config 从未 include DMS drop-ins。2026-11-25，旧 drop-ins 已移动（未删除）到 `~/.local/share/niri-noctalia-backups/dms-removed-20261125-092439/dms`，需要时可从该处恢复。现在 `~/.config/niri/` 仅有 managed `config.kdl` 和由 Noctalia 渲染的 `colors.kdl`。若今后重新安装 DMS，它会在 `~/.config/niri/dms/` 重写自己的 drop-ins；managed config 仍不会 include 它们。
 
 ## ezwallpaper 双屏小时轮换（已纳入 chezmoi，默认不启用）
 
