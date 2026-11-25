@@ -1,3 +1,5 @@
+include "colors.kdl"
+
 // This config is in the KDL format: https://kdl.dev
 // "/-" comments out the following node.
 // Check the wiki for a full description of the configuration:
@@ -125,6 +127,10 @@ output "HDMI-A-1" {
     position x=2560 y=-240
 }
 
+debug {
+    honor-xdg-activation-with-invalid-serial
+}
+
 // Settings that influence how windows are positioned and sized.
 // Find more information on the wiki:
 // https://niri-wm.github.io/niri/Configuration:-Layout
@@ -185,14 +191,6 @@ layout {
         // - RGB hex: "#rgb", "#rgba", "#rrggbb", "#rrggbbaa"
         // - CSS-like notation: "rgb(255, 127, 0)", rgba(), hsl() and a few others.
 
-        // Color of the ring on the active monitor.
-        active-color "#7aa2f7"
-
-        // Color of the ring on inactive monitors.
-        //
-        // The focus ring only draws around the active window, so the only place
-        // where you can see its inactive-color is on other monitors.
-        inactive-color "#414868"
 
         // You can also use gradients. They take precedence over solid colors.
         // Gradients are rendered the same as CSS linear-gradient(angle, from, to).
@@ -217,11 +215,6 @@ layout {
         off
 
         width 4
-        active-color "#ffc87f"
-        inactive-color "#505050"
-
-        // Color of the border around windows that request your attention.
-        urgent-color "#9b0000"
 
         // Gradients can use a few different interpolation color spaces.
         // For example, this is a pastel rainbow gradient via in="oklch longer hue".
@@ -264,8 +257,6 @@ layout {
         // Offset moves the shadow relative to the window.
         offset x=0 y=5
 
-        // You can also change the shadow color and opacity.
-        color "#00000070"
     }
 
     // Struts shrink the area occupied by windows, similarly to layer-shell panels.
@@ -445,13 +436,46 @@ window-rule {
     geometry-corner-radius 12
     clip-to-geometry true
     draw-border-with-background false
+    background-effect { blur true; xray false; }
 }
+
+// Noctalia's settings window is easier to use floating at a practical size.
+window-rule {
+    match app-id="dev.noctalia.Noctalia"
+    open-floating true
+    default-column-width { fixed 1080; }
+    default-window-height { fixed 920; }
+}
+
+layer-rule {
+    match namespace="^noctalia-(bar-[^\"]+|notification|dock|panel|attached-panel|osd)$"
+    background-effect { xray false; }
+}
+
+layer-rule {
+    match namespace="noctalia-window-switcher"
+    background-effect { blur true; xray false; }
+}
+
+// Keep passes low to avoid a visible seam between the bar and attached panels.
+blur { passes 2; offset 3.0; noise 0.02; saturation 1.0; }
 
 // Use Mod+F on the portrait monitor to maximise the current column.
 
 layer-rule {
     match namespace="^noctalia-backdrop"
     place-within-backdrop true
+}
+
+cursor {
+    // Breeze cursors are installed and verified on this machine.
+    xcursor-theme "breeze_cursors"
+    xcursor-size 24
+}
+
+environment {
+    ELECTRON_OZONE_PLATFORM_HINT "auto"
+    MOZ_ENABLE_WAYLAND "1"
 }
 
 binds {
@@ -470,6 +494,11 @@ binds {
     Mod+Shift+Slash { show-hotkey-overlay; }
 
     // Suggested binds for running programs: terminal, app launcher, screen locker.
+    Mod+Shift+Comma { spawn "noctalia" "msg" "settings-toggle"; }
+    Mod+N { spawn "noctalia" "msg" "notification-invoke-latest"; }
+    Alt+Tab { spawn "noctalia" "msg" "window-switcher" "hold"; }
+    Alt+Shift+Tab { spawn "noctalia" "msg" "window-switcher" "hold" "reverse"; }
+    Mod+Print { spawn "noctalia" "msg" "screenshot-region" "--annotate"; }
     // The compositor session PATH may not include mise; use its stable shim.
     Mod+T hotkey-overlay-title="Open a Terminal: alacritty" { spawn-sh "exec \"$HOME/.local/share/mise/shims/alacritty\""; }
     Mod+D hotkey-overlay-title="应用启动器" { spawn "noctalia" "msg" "panel-toggle" "launcher"; }
@@ -486,11 +515,10 @@ binds {
 
     // Example volume keys mappings for PipeWire & WirePlumber.
     // The allow-when-locked=true property makes them work even when the session is locked.
-    // Using spawn-sh allows to pass multiple arguments together with the command.
-    // "-l 1.0" limits the volume to 100%.
-    XF86AudioRaiseVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.1+ -l 1.0"; }
-    XF86AudioLowerVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.1-"; }
-    XF86AudioMute        allow-when-locked=true { spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"; }
+    // Using Noctalia keeps audio controls consistent with the shell.
+    XF86AudioRaiseVolume allow-when-locked=true { spawn "noctalia" "msg" "volume-up"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn "noctalia" "msg" "volume-down"; }
+    XF86AudioMute        allow-when-locked=true { spawn "noctalia" "msg" "volume-mute"; }
     XF86AudioMicMute     allow-when-locked=true { spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"; }
 
     // Example media keys mapping using playerctl.
@@ -500,11 +528,9 @@ binds {
     XF86AudioPrev        allow-when-locked=true { spawn-sh "playerctl previous"; }
     XF86AudioNext        allow-when-locked=true { spawn-sh "playerctl next"; }
 
-    // Example brightness key mappings for brightnessctl.
-    // You can use regular spawn with multiple arguments too (to avoid going through "sh"),
-    // but you need to manually put each argument in separate "" quotes.
-    XF86MonBrightnessUp allow-when-locked=true { spawn "brightnessctl" "--class=backlight" "set" "+10%"; }
-    XF86MonBrightnessDown allow-when-locked=true { spawn "brightnessctl" "--class=backlight" "set" "10%-"; }
+    // Noctalia brightness covers DDC/external outputs; brightnessctl --class=backlight does not.
+    XF86MonBrightnessUp allow-when-locked=true { spawn "noctalia" "msg" "brightness-up"; }
+    XF86MonBrightnessDown allow-when-locked=true { spawn "noctalia" "msg" "brightness-down"; }
 
     // Open/close the Overview: a zoomed-out view of workspaces and windows.
     // You can also move the mouse into the top-left hot corner,
@@ -745,7 +771,6 @@ binds {
 }
 
 // user defined contents
-spawn-at-startup "noctalia"
 spawn-at-startup "fcitx5" "-d"
 spawn-at-startup "sh" "-c" "sleep 2; exec /opt/v2rayn-bin/v2rayN"
 
