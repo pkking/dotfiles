@@ -116,20 +116,29 @@ class NoctaliaDesktopContractTests(unittest.TestCase):
             "Rendered by Noctalia from the active palette; do not edit by hand.",
             template,
         )
+        # In Noctalia 5.6, set_alpha on a .hex expression silently loses alpha;
+        # rgba keeps the alpha channel when the palette value is re-serialized.
+        self.assertNotRegex(template, r"\{\{[^}]*\.hex\s*\|\s*set_alpha\b[^}]*\}\}")
+        shadow_line = next(line for line in template.splitlines() if 'color "{{ colors.shadow.' in line)
+        self.assertRegex(
+            shadow_line,
+            r"\.rgba\s*\|\s*set_alpha\s+0\.44|\.hsla\s*\|\s*set_alpha\s+0\.44|\.hex\s*\}\}\"\s*#[0-9a-fA-F]{2}",
+        )
         values = {
             "colors.primary.default.hex": "#112233",
             "colors.outline_variant.default.hex": "#223344",
             "colors.tertiary.default.hex": "#334455",
             "colors.outline.default.hex": "#445566",
             "colors.error.default.hex": "#556677",
-            "colors.shadow.default.hex | set_alpha 0.44": "#66778870",
+            "colors.shadow.default.rgba | set_alpha 0.44": "rgba(102, 119, 136, 0.44)",
         }
         rendered = template
         for expression, color in values.items():
             rendered = rendered.replace("{{ " + expression + " }}", color)
         self.assertNotIn("{{", rendered)
         colors = re.findall(r'(?m)^\s*(?:active-color|inactive-color|urgent-color|color)\s+"?(#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)"?', rendered)
-        self.assertEqual(len(colors), 6)
+        self.assertEqual(len(colors), 5)
+        self.assertIn('color "rgba(102, 119, 136, 0.44)"', rendered)
         self.assertEqual(len(re.findall(r"(?m)^\s*(?:active-color|inactive-color|urgent-color|color)\b", rendered)), 6)
 
 
