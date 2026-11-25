@@ -1,6 +1,6 @@
-# Niri + Noctalia v5：Tokyo Night 双屏桌面
+# Niri + Noctalia：Tokyo Night 双屏桌面
 
-配置适配本机 Niri 26.04 / Noctalia 5.2.1。使用 v5 原生 TOML、原生锁屏和空闲管理，不依赖旧版 Quickshell IPC、swayidle 或终端屏保。
+配置适配本机 Niri 26.04 / Noctalia 5.6.0。使用原生 TOML、锁屏和空闲管理，不依赖旧版 Quickshell IPC、swayidle 或终端屏保。Noctalia 由 systemd user unit 托管；Niri 配置 include 的色彩文件由 Noctalia 的 palette template 更新。本文描述目标配置和手动部署流程，不代表已经在本机应用或验收。
 
 ## 效果
 
@@ -34,8 +34,11 @@
 
 | 文件 | 用途 |
 |---|---|
-| `dotfiles/dot_config/niri/config.kdl` | 在当前本机配置基础上保留原有快捷键和 fcitx5 启动，调整双屏、窗口外观和 Noctalia 快捷键 |
-| `dotfiles/dot_config/noctalia/desktop.toml.tmpl` | 顶栏、壁纸、锁屏、时钟、空闲管理；home 路径通过 chezmoi 模板渲染 |
+| `dotfiles/dot_config/niri/private_config.kdl` | Niri 配置：显示器、窗口外观、include、快捷键和启动项 |
+| `dotfiles/dot_config/niri/create_colors.kdl` | create-if-absent 的初始色彩文件；仅首次创建，chezmoi 不覆盖后续内容 |
+| `dotfiles/dot_config/noctalia/desktop.toml.tmpl` | 顶栏、壁纸、锁屏、时钟、空闲管理、hooks 和 shell 选项；home 路径由 chezmoi 渲染 |
+| `dotfiles/dot_config/noctalia/templates/niri-colors.kdl` | 从当前 Noctalia palette 渲染 `~/.config/niri/colors.kdl` |
+| `dotfiles/dot_config/systemd/user/noctalia.service` | 从 Noctalia 上游 unit 复制的 systemd user service，随 Niri 启动 |
 | `dotfiles/dot_config/noctalia/palettes/TokyoNight.json` | 自定义 Noctalia v5 配色，不自动修改 GTK、终端或编辑器主题 |
 | `dotfiles/dot_local/share/wallpapers/omarchy/` | 原壁纸与横/竖屏裁切，应用到 `~/.local/share/wallpapers/omarchy/` |
 | `dotfiles/dot_local/share/applications/alacritty.desktop.tmpl` | 本地管理 Alacritty 桌面条目，使用 mise shim 的绝对路径 |
@@ -43,42 +46,68 @@
 
 连接器名称针对本机；换显卡接口后需要同时更新 Niri output、Noctalia bar monitor、wallpaper monitors 和 lockscreen widgets output。
 
+### Palette 与配置所有权
+
+Niri 配置以 `include "colors.kdl"` 作为第一个 node。Noctalia `[theme.templates.user.niri]` 从当前 palette 渲染 `~/.config/noctalia/templates/niri-colors.kdl` 到 `$XDG_CONFIG_HOME/niri/colors.kdl`。**颜色键归 Noctalia，结构归 chezmoi**：Niri 配置结构由 chezmoi 管理，palette 颜色文件由 Noctalia 生成，不应把两个所有者混成一个覆盖流程。`dotfiles/dot_config/niri/create_colors.kdl` 只在目标不存在时播种初值，不会覆盖 Noctalia 后续写入的颜色；这样新机器即使 Noctalia 尚未首次启动，也能先通过 Niri include 并启动桌面。
+
+### 窗口模糊
+
+Niri 26.04 的全局窗口模糊使用 `window-rule background-effect`；Noctalia layer-shell 窗口用 `layer-rule`，`noctalia-window-switcher` 单独配置规则。效果参数为 `blur { passes 2; offset 3.0; noise 0.02; saturation 1.0 }`。另外，`debug { honor-xdg-activation-with-invalid-serial }` 是通知触发窗口激活所必需的。Xray 会让模糊背景效果透过窗口显示；非 xray 则仅作用于窗口背景。圆角透明边缘可能露出壁纸（wallpaper bleed），属于合成效果边界。较大的 blur offset 会让顶栏与附着面板之间的接缝更明显，因此保持较低 passes/offset，而非追求强模糊。
+
+### Noctalia shell、hooks 与 nightlight
+
+`[shell]` 启用 `niri_overview_type_to_launch_enabled`、`niri_overview_close_on_launch_enabled` 和 `launch_apps_as_systemd_services`。前两项是 opt-in：允许在 Niri overview 中键入启动应用并在启动后关闭 overview，但会放弃完全一致的原生 overview 键盘焦点状态。
+
+`[hooks]` 除现有 mpvpaper 锁屏/解锁 hooks 外，包含 `wallpaper_changed`（环境变量 `$NOCTALIA_WALLPAPER_CONNECTOR`、`$NOCTALIA_WALLPAPER_PATH`）、`theme_mode_changed`、`logging_out`、`rebooting` 和 `shutting_down` 事件。Hook 命令失败是 non-fatal，不应阻断桌面操作。Wi-Fi、Bluetooth、power 等外部状态变化已有 Noctalia OSD，不额外重复接管。
+
+`[nightlight]` 配置段存在但功能保持 disabled。Niri 支持 gamma control；色温计划跟随 Noctalia `[location]`，不代表本机已启用或验证地理位置/调度行为。
+
 ## 首次启用（手动执行）
 
-**没有自动执行 `chezmoi apply`。** Niri 会热加载显示布局，鼠标和窗口位置会发生变化，请先保存工作。
+**不要在此流程中执行全仓库 apply。** Niri 会热加载显示布局，鼠标和窗口位置可能变化；先保存工作。`colors.kdl` 的 include 必须在 Niri 配置可用时存在：chezmoi 的 `create_colors.kdl` 只在文件缺失时播种初值，后续颜色由 Noctalia 管理。
 
-Noctalia v5 会最后加载 `~/.local/state/noctalia/settings.toml` 中的 GUI 覆盖。本机现有覆盖包含 `lockscreen_widgets.enabled = false`、旧的显示器尺寸和默认壁纸；不处理它们，新主题的锁屏和壁纸会被覆盖。以下流程停止 Noctalia 后备份旧覆盖，保留其他 state 数据，不删除历史记录。
+按顺序迁移 Noctalia 到 systemd user unit；应用前备份现有配置，并检查 Noctalia GUI override：Noctalia 5.6 最后加载 `~/.local/state/noctalia/settings.toml`，会覆盖 chezmoi 管理的 `~/.config/noctalia/desktop.toml`。该 override 文件可能不存在；在 Noctalia Settings UI 修改设置会重新创建它，其 `[wallpaper.*]`、`[lockscreen_widgets.*]`（包括旧显示器尺寸）等值可能静默胜出。需要可复现的设置优先改 chezmoi template，而非 GUI。
 
 ```bash
-# 先查看本次配置差异
-chezmoi diff --recursive ~/.config/niri/config.kdl ~/.config/noctalia ~/.local/share/wallpapers/omarchy
-
-# 备份当前配置和 GUI 覆盖
+# 1. 备份当前配置到时间戳目录；仅备份存在的路径
 backup="$HOME/.local/share/niri-noctalia-backups/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$backup"
-cp -a "$HOME/.config/niri" "$backup/niri"
-cp -a "$HOME/.config/noctalia" "$backup/noctalia"
+for path in .config/niri .config/noctalia; do
+  if [ -e "$HOME/$path" ]; then cp -a "$HOME/$path" "$backup/"; fi
+done
 
-# 防止 GUI 在迁移期间重新写入覆盖
-pkill -x noctalia || true
-if [ -f "$HOME/.local/state/noctalia/settings.toml" ]; then
-    mv "$HOME/.local/state/noctalia/settings.toml" "$backup/settings.toml"
+# 2. 检查 GUI override；若存在，备份并检查相关段落
+settings="$HOME/.local/state/noctalia/settings.toml"
+if [ -e "$settings" ]; then
+  cp -a "$settings" "$backup/settings.toml.before"
+  less "$settings"  # 检查 [wallpaper.*]、[lockscreen_widgets.*] 等覆盖项
+else
+  echo "No GUI override at $settings"
 fi
 
-# 仅应用这些目标，避免应用仓库里的无关更改
-chezmoi apply --recursive ~/.config/niri/config.kdl ~/.config/noctalia ~/.local/share/wallpapers/omarchy
+# 3. 审阅变化，确认目标范围
+chezmoi diff
 
-# 清理旧栏（如果正在运行），启动 v5 Shell
-pkill -x waybar || true
-noctalia -d
-noctalia config validate
+# 4. 仅应用本次涉及的目标；先核对 diff 中的实际目标路径
+chezmoi apply ~/.config/niri ~/.config/noctalia ~/.config/systemd/user/noctalia.service ~/.local/share/wallpapers/omarchy
+
+# 5. 再检查 override；如存在，留存应用后的副本并检查相关段落
+if [ -e "$settings" ]; then
+  cp -a "$settings" "$backup/settings.toml.after"
+  less "$settings"
+else
+  echo "No GUI override at $settings"
+fi
+
+# 6. systemd 重新读取 unit，停止旧实例，再启用并立即启动
+systemctl --user daemon-reload
+pkill -x noctalia
+systemctl --user enable --now noctalia.service
 ```
 
-若你的 `$XDG_STATE_HOME` 非默认位置，上面的 state 路径应相应调整。保留 `$backup` 路径用于回退。不想迁移整个 GUI 覆盖时，可以备份后手动只清理其中的 `[wallpaper.*]` 和 `[lockscreen_widgets.*]` 条目。
+`pkill` 这一步是必要的：Niri 会热加载配置，但 `spawn-at-startup` 只在会话启动时执行，因此移除它不会停止已经运行的 Noctalia；若直接启用 unit，可能出现双顶栏，或第二个实例因单实例限制而拒绝启动。只有检查并处理该 override 后，才判断主题和桌面设置是否按 managed template 生效。应用与 service 启动之间可能短暂没有顶栏。迁移完成后 Noctalia shell 必须由 systemd 管理，**不要手动运行 `noctalia -d`**。该 unit 基于 `/usr/share/noctalia/assets/noctalia.service`，`Type=notify`、`Restart=on-failure`、`WantedBy=niri.service`。由 systemd 管理可避免 Niri XDG-autostart 与托盘时序竞态，崩溃后自动重启并拥有独立 cgroup，也使 Noctalia `[shell].launch_apps_as_systemd_services` 生效。完成后可检查 `systemctl --user status noctalia.service` 和 `journalctl --user -u noctalia.service`。
 
-建议随后注销重登一次，确认 Niri 启动时只启动 Noctalia 和原有 fcitx5。不要立即挂起：先用 `Super+Alt+L` 手动测试**两个显示器都被锁住且密码能正常解锁**，再保留自动锁屏。配置校验不能代替实际 PAM/锁屏测试。
-
-回退：停止 Noctalia，将备份的 niri/noctalia 配置和 `settings.toml` 还原；如果新 shell 已创建 settings.toml，先将它另外备份。记得也撤销 chezmoi 源文件，否则下次 apply 会重新部署新主题。
+**回滚：**先 `systemctl --user disable --now noctalia.service`，再恢复 Niri `spawn-at-startup "noctalia"` 并移除/还原 unit；需要还原原文件时，从上述 `$backup` 时间戳目录恢复 `niri/`、`noctalia/`（以及存在时的 `settings.toml.before`），并重新加载 Niri 配置。最后重新启动 shell：重新登录，或在当前会话手动运行一次 `noctalia -d`。这样回到 compositor 启动 Noctalia 的方式。
 
 ## 快捷键
 
@@ -86,6 +115,11 @@ noctalia config validate
 
 | 快捷键 | 动作 |
 |---|---|
+| `Super+Shift+Comma` | Noctalia 设置 |
+| `Super+N` | 显示最新通知（notification-invoke-latest） |
+| `Alt+Tab` / `Alt+Shift+Tab` | Noctalia window-switcher；选择它而非 Niri `recent-windows`，不要同时启用两套切换器 |
+| `Super+Print` | Noctalia 标注区域截图；`Print` / `Ctrl+Print` / `Alt+Print` 仍由 Niri 处理 |
+| 音量 / 亮度媒体键 | 通过 `noctalia msg` 调整；亮度命令覆盖 DDC/外接屏，本机 `brightnessctl --class=backlight` 不适用 |
 | `Super+T` | 通过 mise shim 打开 Alacritty |
 | `Super+D` | Noctalia 应用启动器 |
 | `Super+Shift+D` | 壁纸选择面板，可选 ALL 或单个输出 |
@@ -113,7 +147,7 @@ noctalia config validate
 
 ## 通知服务
 
-Noctalia 与 mako 都会争用 `org.freedesktop.Notifications`，不能同时接管应用通知。本机已执行 `systemctl --user disable --now mako.service`，并由 chezmoi 管理 `~/.config/systemd/user/mako.service -> /dev/null`；这会阻止 mako 登录启动和 D-Bus 激活，不卸载软件包。
+Noctalia 与 mako 都会争用 `org.freedesktop.Notifications`，不能同时接管应用通知。目标配置由 chezmoi 管理 `~/.config/systemd/user/mako.service -> /dev/null` mask；部署并重载 systemd 后，它会阻止 mako 登录启动和 D-Bus 激活，不卸载软件包。本文不声称该目标已在本机应用。
 
 应用 mask 后执行 `systemctl --user daemon-reload`，再重启 Noctalia。可以用以下命令确认通知归属并发送测试：
 
@@ -127,19 +161,28 @@ notify-send '通知测试' '应由 Noctalia 显示'
 
 ## 验证
 
-```bash
-niri validate -c dotfiles/dot_config/niri/config.kdl
-chezmoi execute-template < dotfiles/dot_config/noctalia/desktop.toml.tmpl > /tmp/noctalia-desktop.toml
-noctalia config validate /tmp/noctalia-desktop.toml
+`niri validate` 会相对配置文件解析 include；仓库配置引用 `colors.kdl`，因此直接对源文件运行会因旁边没有该文件而失败。用临时目录把 create-if-absent 种子复制为 include 目标，再验证：
 
-# 启用之后
-niri msg outputs
-noctalia msg wallpaper-get DP-1
-noctalia msg wallpaper-get HDMI-A-1
-noctalia config export
+```bash
+tmpdir=$(mktemp -d)
+cp dotfiles/dot_config/niri/private_config.kdl "$tmpdir/config.kdl"
+cp dotfiles/dot_config/niri/create_colors.kdl "$tmpdir/colors.kdl"
+niri validate -c "$tmpdir/config.kdl"
+rm -rf "$tmpdir"
+
+chezmoi execute-template --init=false \
+  < dotfiles/dot_config/noctalia/desktop.toml.tmpl > /tmp/noctalia-desktop.toml
+noctalia config validate /tmp/noctalia-desktop.toml
+python3 -B -m unittest discover -s tests -p 'test_*.py'
 ```
 
-本机已应用并验证：Niri 实际输出为主屏 3840×2160 / 1.5 倍缩放，右侧副屏为 1080×1920 / transform 90；Noctalia 实际加载 Tokyo Night 和各屏独立壁纸；通知服务归属为 Noctalia，mako 状态为 masked；通过 Niri 启动命令成功创建了 Alacritty 窗口，且 shim 在精简 PATH 下可运行。没有主动触发锁屏；PAM 密码解锁及空闲后的双屏锁定仍需手动测试。
+测试套件包含新的 Niri config contract test，并覆盖已协调更新的 Noctalia contract。需要验证运行时的命令（不是静态验收）包括 `niri msg outputs`、`systemctl --user status noctalia.service` 和 `noctalia msg wallpaper-get DP-1` / `HDMI-A-1`。
+
+### 本机未验收
+
+静态校验不代表 live session 已验收。模糊效果的实际观感、PAM 解锁、monitor hotplug、suspend，以及迁移到 systemd unit 均**尚未验证**；不要据此声称已部署成功。
+
+`~/.config/niri/dms/` 可能留有 DankMaterialShell 的旧 drop-ins（`outputs.kdl`、`layout.kdl`、`wpblur.kdl` 等），managed config 不 include 它们。本次不编辑或删除这些遗留文件。
 
 ## ezwallpaper 双屏小时轮换（已纳入 chezmoi，默认不启用）
 
@@ -195,23 +238,16 @@ mkdir -p "$HOME/.local/share/wallpapers/landscape" \
 
 ## Noctalia presentation update (#106)
 
-The managed Noctalia 5.2.1 template preserves the Tokyo Night palette, built-in Alacritty theme import, current two-output bar/layout and lockscreen presentation, verified clock/CPU widgets, idle behavior, notifications, and OSD placement. Wallpaper directories and per-output defaults are presentation only; native wallpaper automation stays disabled as described above. Weather remains disabled and no local location is configured. No unverified native plugin/weather/location integration is claimed. Static validation cannot establish live-session behavior, PAM unlock, monitor hotplug, or display appearance.
+The managed Noctalia 5.6.0 template preserves the Tokyo Night palette, built-in Alacritty theme import, two-output bar and lockscreen presentation, idle behavior, notifications, and OSD placement. Wallpaper directories and per-output defaults are presentation only; native wallpaper automation stays disabled as described above. Weather remains disabled. Static validation cannot establish live-session behavior; see 本机未验收.
 
-Render and validate without applying configuration:
-
-```sh
-chezmoi execute-template --init=false \
-  < dotfiles/dot_config/noctalia/desktop.toml.tmpl > /tmp/noctalia-desktop.toml
-noctalia config validate /tmp/noctalia-desktop.toml
-python3 -m unittest discover -s tests -p 'test_noctalia_desktop_contract.py' -v
-```
+Render and validate without applying configuration using the hermetic sequence in 验证 above; the contract suite is run as a whole so both Niri and Noctalia contracts are covered.
 
 ## 参考
 
-- [Noctalia v5.2.1 壁纸配置](https://github.com/noctalia-dev/noctalia/blob/v5.2.1/docs/user/desktop/wallpaper.mdx)
-- [Noctalia v5.2.1 顶栏及 per-monitor overrides](https://github.com/noctalia-dev/noctalia/blob/v5.2.1/docs/user/bar/index.mdx)
-- [Noctalia 原生 Idle](https://github.com/noctalia-dev/noctalia/blob/v5.2.1/docs/user/services/idle.mdx)
-- [Noctalia Lockscreen Widgets](https://github.com/noctalia-dev/noctalia/blob/v5.2.1/docs/user/lockscreen/widgets.mdx)
-- [Noctalia 自定义 Palette](https://github.com/noctalia-dev/noctalia/blob/v5.2.1/docs/user/theming/palette.mdx)
+- [Noctalia documentation](https://docs.noctalia.dev/)
+- [Noctalia v5.6.0 release](https://github.com/noctalia-dev/noctalia/releases/tag/v5.6.0)
+- [Noctalia source](https://github.com/noctalia-dev/noctalia)
+- [Niri Window Rules](https://niri-wm.github.io/niri/Configuration:-Window-Rules)
+- [Niri Layer Rules](https://niri-wm.github.io/niri/Configuration:-Layer-Rules)
 - [Niri Outputs](https://niri-wm.github.io/niri/Configuration:-Outputs)
 - [Omarchy Tokyo Night](https://github.com/omacom/omarchy/tree/492b8837deea69663c7a5418871f07ed075a9686/themes/tokyo-night)

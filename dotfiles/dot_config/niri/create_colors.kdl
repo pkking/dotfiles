@@ -1,0 +1,15 @@
+// Noctalia overwrites this file from the active palette at runtime.
+layout {
+    focus-ring {
+        active-color "#7aa2f7"
+        inactive-color "#414868"
+    }
+    border {
+        active-color "#ffc87f"
+        inactive-color "#505050"
+        urgent-color "#9b0000"
+    }
+    shadow {
+        color "#00000070"
+    }
+}

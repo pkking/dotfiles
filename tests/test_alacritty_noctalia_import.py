@@ -22,7 +22,10 @@ class AlacrittyNoctaliaImportContract(unittest.TestCase):
         path = ROOT / "dotfiles/dot_config/noctalia/desktop.toml.tmpl"
         config = tomllib.loads(path.read_text().replace("{{ .chezmoi.homeDir }}", "/home/test"))
         self.assertTrue(config["theme"]["templates"]["enable_builtin_templates"])
-        self.assertEqual(config["theme"]["templates"]["builtin_ids"], ["alacritty"])
+        builtin_ids = config["theme"]["templates"]["builtin_ids"]
+        self.assertIn("alacritty", builtin_ids)
+        self.assertIn("gtk3", builtin_ids)
+        self.assertIn("gtk4", builtin_ids)
 
 
 if __name__ == "__main__":

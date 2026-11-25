@@ -1,0 +1,16 @@
+// Rendered by Noctalia from the active palette; do not edit by hand.
+layout {
+    focus-ring {
+        active-color "{{ colors.primary.default.hex }}"
+        inactive-color "{{ colors.outline_variant.default.hex }}"
+    }
+    border {
+        active-color "{{ colors.tertiary.default.hex }}"
+        inactive-color "{{ colors.outline.default.hex }}"
+        urgent-color "{{ colors.error.default.hex }}"
+    }
+    shadow {
+        // Noctalia 5.6 re-serializes `.hex` as RGB, silently dropping set_alpha; use rgba to retain it.
+        color "{{ colors.shadow.default.rgba | set_alpha 0.44 }}"
+    }
+}
