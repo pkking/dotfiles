@@ -15,16 +15,25 @@ mode = "dark"
 # 主题模板:把 Noctalia 解析出的调色板渲染进外部应用配置。
 # - alacritty: 生成 ~/.config/alacritty/themes/noctalia.toml(alacritty.toml 已 import,文件不存在时安静回退 rose-pine)
 # - gtk3/gtk4: 生成 noctalia.css 并向 gtk.css 追加 @import(基础主题包 adw-gtk-theme 本机已装)
-# starship / niri 模板会直接改写 chezmoi 管理的 live 配置文件,这里有意不启用,详见 docs/niri-noctalia.md。
+# starship 模板会直接改写 chezmoi 管理的 live 配置文件,这里有意不启用。
 [theme.templates]
 enable_builtin_templates = true
 builtin_ids = ["alacritty", "gtk3", "gtk4"]
+
+[theme.templates.user.niri]
+input_path = "templates/niri-colors.kdl"
+output_path = "$XDG_CONFIG_HOME/niri/colors.kdl"
 
 [shell]
 font_family = "Noto Sans"
 corner_radius_scale = 1.0
 setup_wizard_enabled = false
 telemetry_enabled = false
+# Opt-in overview type-to-launch gives up exact native overview keyboard-focus state.
+niri_overview_type_to_launch_enabled = true
+niri_overview_close_on_launch_enabled = true
+# Requires Noctalia running as the noctalia.service user unit; ignored with a warning otherwise.
+launch_apps_as_systemd_services = true
 
 [shell.animation]
 enabled = true
@@ -250,8 +259,13 @@ enabled = ["noctalia/mpvpaper"]
 
 # 锁屏联动:锁屏时停掉 mpvpaper 并提取静帧,解锁后恢复播放;插件未加载时命令报错但不影响锁屏。
 [hooks]
-session_locked = ["noctalia msg plugin noctalia/mpvpaper:service all clear-all"]
-session_unlocked = ["noctalia msg plugin noctalia/mpvpaper:service all reapply"]
+session_locked = ["noctalia msg plugin noctalia/mpvpaper:service all clear-all || true"]
+session_unlocked = ["noctalia msg plugin noctalia/mpvpaper:service all reapply || true"]
+wallpaper_changed = ["logger -t noctalia-hooks \"wallpaper changed: $NOCTALIA_WALLPAPER_CONNECTOR $NOCTALIA_WALLPAPER_PATH\" || true"]
+theme_mode_changed = ["logger -t noctalia-hooks \"theme mode: $NOCTALIA_THEME_MODE\" || true"]
+logging_out = ["systemctl --user stop ezwallpaper-rotation.timer ezwallpaper-rotate.timer || true"]
+rebooting = ["systemctl --user stop ezwallpaper-rotation.timer ezwallpaper-rotate.timer || true"]
+shutting_down = ["systemctl --user stop ezwallpaper-rotation.timer ezwallpaper-rotate.timer || true"]
 
 [idle]
 behavior_order = ["lock", "screen-off"]
@@ -281,3 +295,9 @@ position = "top_center"
 
 [weather]
 enabled = false
+
+# niri supports gamma control; the schedule follows [location].
+[nightlight]
+enabled = false
+temperature_day = 6500
+temperature_night = 3800
