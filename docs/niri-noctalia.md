@@ -66,23 +66,47 @@ Niri 26.04 的全局窗口模糊使用 `window-rule background-effect`；Noctali
 
 **不要在此流程中执行全仓库 apply。** Niri 会热加载显示布局，鼠标和窗口位置可能变化；先保存工作。`colors.kdl` 的 include 必须在 Niri 配置可用时存在：chezmoi 的 `create_colors.kdl` 只在文件缺失时播种初值，后续颜色由 Noctalia 管理。
 
-按顺序迁移 Noctalia 到 systemd user unit：
+按顺序迁移 Noctalia 到 systemd user unit；应用前备份现有配置，并检查 Noctalia GUI override：Noctalia 5.6 最后加载 `~/.local/state/noctalia/settings.toml`，会覆盖 chezmoi 管理的 `~/.config/noctalia/desktop.toml`。该 override 文件可能不存在；在 Noctalia Settings UI 修改设置会重新创建它，其 `[wallpaper.*]`、`[lockscreen_widgets.*]`（包括旧显示器尺寸）等值可能静默胜出。需要可复现的设置优先改 chezmoi template，而非 GUI。
 
 ```bash
-# 1. 先审阅变化，确认目标范围
+# 1. 备份当前配置到时间戳目录；仅备份存在的路径
+backup="$HOME/.local/share/niri-noctalia-backups/$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$backup"
+for path in .config/niri .config/noctalia; do
+  if [ -e "$HOME/$path" ]; then cp -a "$HOME/$path" "$backup/"; fi
+done
+
+# 2. 检查 GUI override；若存在，备份并检查相关段落
+settings="$HOME/.local/state/noctalia/settings.toml"
+if [ -e "$settings" ]; then
+  cp -a "$settings" "$backup/settings.toml.before"
+  less "$settings"  # 检查 [wallpaper.*]、[lockscreen_widgets.*] 等覆盖项
+else
+  echo "No GUI override at $settings"
+fi
+
+# 3. 审阅变化，确认目标范围
 chezmoi diff
 
-# 2. 仅应用本次涉及的目标；先核对 chezmoi diff 中的实际目标路径
+# 4. 仅应用本次涉及的目标；先核对 diff 中的实际目标路径
 chezmoi apply ~/.config/niri ~/.config/noctalia ~/.config/systemd/user/noctalia.service ~/.local/share/wallpapers/omarchy
 
-# 3. systemd 重新读取 unit，再启用并立即启动
+# 5. 再检查 override；如存在，留存应用后的副本并检查相关段落
+if [ -e "$settings" ]; then
+  cp -a "$settings" "$backup/settings.toml.after"
+  less "$settings"
+else
+  echo "No GUI override at $settings"
+fi
+
+# 6. systemd 重新读取 unit，再启用并立即启动
 systemctl --user daemon-reload
 systemctl --user enable --now noctalia.service
 ```
 
-应用与 service 启动之间可能短暂没有顶栏；不要再手动运行 `noctalia -d`，避免双实例。该 unit 基于 `/usr/share/noctalia/assets/noctalia.service`，`Type=notify`、`Restart=on-failure`、`WantedBy=niri.service`。由 systemd 管理可避免 Niri XDG-autostart 与托盘时序竞态，崩溃后自动重启并拥有独立 cgroup，也使 Noctalia `[shell].launch_apps_as_systemd_services` 生效。完成后可检查 `systemctl --user status noctalia.service` 和 `journalctl --user -u noctalia.service`。
+只有检查并处理该 override 后，才判断主题和桌面设置是否按 managed template 生效。应用与 service 启动之间可能短暂没有顶栏；不要再手动运行 `noctalia -d`，避免双实例。该 unit 基于 `/usr/share/noctalia/assets/noctalia.service`，`Type=notify`、`Restart=on-failure`、`WantedBy=niri.service`。由 systemd 管理可避免 Niri XDG-autostart 与托盘时序竞态，崩溃后自动重启并拥有独立 cgroup，也使 Noctalia `[shell].launch_apps_as_systemd_services` 生效。完成后可检查 `systemctl --user status noctalia.service` 和 `journalctl --user -u noctalia.service`。
 
-**回滚：**先 `systemctl --user disable --now noctalia.service`，再恢复 Niri `spawn-at-startup "noctalia"` 并移除/还原 unit；重新加载 Niri 配置。这样回到 compositor 启动 Noctalia 的方式。不要只停止 unit 而保留 Niri 配置在 systemd 模式，否则下次登录不会启动 shell。
+**回滚：**先 `systemctl --user disable --now noctalia.service`，再恢复 Niri `spawn-at-startup "noctalia"` 并移除/还原 unit；需要还原原文件时，从上述 `$backup` 时间戳目录恢复 `niri/`、`noctalia/`（以及存在时的 `settings.toml.before`）；重新加载 Niri 配置。这样回到 compositor 启动 Noctalia 的方式。不要只停止 unit 而保留 Niri 配置在 systemd 模式，否则下次登录不会启动 shell.
 
 ## 快捷键
 
