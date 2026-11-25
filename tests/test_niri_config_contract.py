@@ -80,6 +80,78 @@ def _flat(text: str) -> str:
     return " ".join(text.split())
 
 
+def _without_line_comments(text: str) -> str:
+    """Remove KDL line comments without treating comment markers in strings as comments."""
+    result: list[str] = []
+    i = 0
+    while i < len(text):
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            if end < 0:
+                break
+            result.append("\n")
+            i = end + 1
+        elif text[i] == '"':
+            start = i
+            i += 1
+            while i < len(text):
+                if text[i] == "\\":
+                    i += 2
+                elif text[i] == '"':
+                    i += 1
+                    break
+                else:
+                    i += 1
+            result.append(text[start:i])
+        else:
+            result.append(text[i])
+            i += 1
+    return "".join(result)
+
+
+def _bind_entries(block: str) -> list[str]:
+    """Return individual bind entries, preserving nested braces and quoted strings."""
+    entries: list[str] = []
+    depth = 0
+    entry_start = 0
+    i = 0
+    while i < len(block):
+        if block.startswith("//", i):
+            end = block.find("\n", i)
+            i = len(block) if end < 0 else end + 1
+            continue
+        if block[i] == '"':
+            i += 1
+            while i < len(block):
+                if block[i] == "\\":
+                    i += 2
+                elif block[i] == '"':
+                    i += 1
+                    break
+                else:
+                    i += 1
+            continue
+        if block[i] == "{":
+            depth += 1
+        elif block[i] == "}":
+            depth -= 1
+            if depth == 0:
+                entries.append(block[entry_start : i + 1])
+                entry_start = i + 1
+        i += 1
+    return entries
+
+
+def _has_bind(block: str, key: str, action: str) -> bool:
+    action_pattern = r"\s+".join(re.escape(part) for part in action.split())
+    action_pattern = rf"(?<![\w-]){action_pattern}(?![\w-])"
+    for entry in _bind_entries(block):
+        normalized = _flat(entry).replace('"', "")
+        if re.search(rf"(?m)^\s*{re.escape(key)}(?=\s|$)", entry) and re.search(action_pattern, normalized):
+            return True
+    return False
+
+
 class NiriConfigContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -87,14 +159,14 @@ class NiriConfigContractTests(unittest.TestCase):
         cls.colors = COLORS.read_text(encoding="utf-8") if COLORS.is_file() else ""
 
     def test_colors_are_seeded_by_a_required_include(self) -> None:
-        self.assertRegex(
-            self.config,
-            r'^include\s+"colors\.kdl"\s*$',
-            "private_config.kdl must begin with include \"colors.kdl\"",
+        content_lines = [line.strip() for line in self.config.splitlines() if line.strip()]
+        self.assertTrue(
+            content_lines and re.fullmatch(r'include\s+"colors\.kdl"', content_lines[0]),
+            'private_config.kdl must begin with include "colors.kdl"',
         )
         layout_blocks = _blocks(self.config, "layout")
         self.assertTrue(layout_blocks, "Niri config must retain its layout block")
-        layout = _flat(layout_blocks[0])
+        layout = _flat(_without_line_comments(layout_blocks[0]))
         for name in ("focus-ring", "border", "shadow"):
             self.assertFalse(
                 re.search(rf"\b{name}\s*\{{[^}}]*(?:active-color|inactive-color|urgent-color|color)\s+", layout),
@@ -118,8 +190,8 @@ class NiriConfigContractTests(unittest.TestCase):
         rules = _blocks(self.config, "window-rule")
         self.assertTrue(any(re.search(r'app-id\s*=\s*"dev\.noctalia\.Noctalia"', _flat(r)) and
                             re.search(r"\bopen-floating\s+true\b", _flat(r)) and
-                            re.search(r"\bwidth\s+1080\b", _flat(r)) and
-                            re.search(r"\bheight\s+920\b", _flat(r)) for r in rules),
+                            re.search(r"\bdefault-column-width\s*\{\s*fixed\s+1080\s*;?\s*\}", _flat(r)) and
+                            re.search(r"\bdefault-window-height\s*\{\s*fixed\s+920\s*;?\s*\}", _flat(r)) for r in rules),
                         "Noctalia window-rule must float at fixed 1080x920")
         self.assertTrue(any(re.search(r"background-effect\s*\{[^}]*blur\s+true[^}]*xray\s+false", _flat(r)) for r in rules),
                             "global window-rule must enable blur with xray false")
@@ -135,7 +207,7 @@ class NiriConfigContractTests(unittest.TestCase):
     def test_keybinds_and_environment_contract(self) -> None:
         binds = _blocks(self.config, "binds")
         self.assertTrue(binds, "Niri config must contain binds block")
-        content = _flat(binds[0])
+        content = binds[0]
         for key, action in (
             ("Mod+Shift+Comma", "settings-toggle"), ("Mod+N", "notification-invoke-latest"),
             ("Alt+Tab", "window-switcher hold"), ("Alt+Shift+Tab", "window-switcher hold"),
@@ -146,12 +218,16 @@ class NiriConfigContractTests(unittest.TestCase):
             ("XF86MonBrightnessUp", "noctalia msg brightness-up"),
             ("XF86MonBrightnessDown", "noctalia msg brightness-down"),
         ):
-            key_pattern = rf'(?:"{re.escape(key)}"|(?<![\w]){re.escape(key)}(?=\s))'
-            self.assertTrue(
-                re.search(rf'{key_pattern}[^{{}}]*{re.escape(action)}', content),
-                f'{key} must invoke {action}',
-            )
-        self.assertRegex(content, r"allow-when-locked\s*=\s*true", "media binds must remain available while locked")
+            self.assertTrue(_has_bind(content, key, action), f'{key} must invoke {action}')
+        for key in (
+            "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute",
+            "XF86MonBrightnessUp", "XF86MonBrightnessDown",
+        ):
+            entry = next((entry for entry in _bind_entries(content) if re.search(
+                rf"(?m)^\s*{re.escape(key)}(?=\s|$)", entry
+            )), "")
+            self.assertTrue(entry, f"{key} bind must exist")
+            self.assertRegex(entry, r"allow-when-locked\s*=\s*true", f"{key} must remain available while locked")
         self.assertRegex(self.config, r"(?m)^cursor\s*\{", "cursor block must exist")
         cursor = _blocks(self.config, "cursor")
         self.assertTrue(cursor and "breeze_cursors" in cursor[0] and re.search(r"\bsize\s+24\b", cursor[0]),
