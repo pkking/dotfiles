@@ -468,8 +468,7 @@ layer-rule {
 }
 
 cursor {
-    // Breeze cursors are installed and verified on this machine.
-    xcursor-theme "breeze_cursors"
+    // This machine has no breeze_cursors theme; the gsettings value is stale, so do not pin a theme here.
     xcursor-size 24
 }
 

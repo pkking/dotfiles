@@ -238,8 +238,10 @@ class NiriConfigContractTests(unittest.TestCase):
             self.assertTrue(_has_bind(content, key, fallback), f"{key} must contain {fallback} fallback")
         self.assertRegex(self.config, r"(?m)^cursor\s*\{", "cursor block must exist")
         cursor = _blocks(self.config, "cursor")
-        self.assertTrue(cursor and "breeze_cursors" in cursor[0] and re.search(r"\bsize\s+24\b", cursor[0]),
-                        "cursor must use breeze_cursors at size 24")
+        self.assertTrue(cursor and re.search(r"\bxcursor-size\s+24\b", cursor[0]),
+                        "cursor must pin xcursor-size 24")
+        self.assertNotRegex(_without_line_comments(cursor[0]), r"\bxcursor-theme\b",
+                            "cursor must not pin a theme that may not be installed")
         self.assertTrue(_blocks(self.config, "environment"), "environment block must exist")
 
     def test_noctalia_is_started_by_systemd_not_niri(self) -> None:
