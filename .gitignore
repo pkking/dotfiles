@@ -7,3 +7,4 @@ NeoBundle.lock
 cache_nvim
 state_nvim.vim
 antigravity-accounts.json
+__pycache__/
