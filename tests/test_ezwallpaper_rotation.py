@@ -1,7 +1,6 @@
 """Safety tests for the opt-in hourly ezwallpaper source integration."""
 
 import json
-import os
 from pathlib import Path
 import shlex
 import subprocess
@@ -85,19 +84,23 @@ class RotationSafetyTests(unittest.TestCase):
             encoding="utf-8",
         )
         systemctl.chmod(0o755)
-        self.env = os.environ.copy()
-        self.env.update(
-            HOME=str(self.home),
-            XDG_CONFIG_HOME=str(self.config_home),
-            XDG_STATE_HOME=str(self.state_home),
-            PATH=f"{fake_bin}:{os.environ['PATH']}",
-            WAYLAND_DISPLAY="wayland-test",
-            XDG_RUNTIME_DIR=str(self.home / "runtime"),
-            DBUS_SESSION_BUS_ADDRESS="unix:path=/test/bus",
-            MOCK_ACTIVE="",
-            MOCK_ENABLED="",
-            MOCK_ENABLE_OVERRIDE="0",
-        )
+        # Build this explicitly: inherited live Wayland variables can otherwise
+        # satisfy the preflight even when a test removes its own display value.
+        self.env = {
+            "HOME": str(self.home),
+            "TMPDIR": str(self.home),
+            "XDG_CONFIG_HOME": str(self.config_home),
+            "XDG_STATE_HOME": str(self.state_home),
+            "XDG_SESSION_TYPE": "wayland",
+            "XDG_CURRENT_DESKTOP": "niri",
+            "XDG_RUNTIME_DIR": str(self.home / "runtime"),
+            "WAYLAND_DISPLAY": "wayland-test",
+            "DBUS_SESSION_BUS_ADDRESS": "unix:path=/test/bus",
+            "PATH": f"{fake_bin}:/usr/bin:/bin",
+            "MOCK_ACTIVE": "",
+            "MOCK_ENABLED": "",
+            "MOCK_ENABLE_OVERRIDE": "0",
+        }
 
     def preflight(self, env=None):
         return subprocess.run(
@@ -271,8 +274,8 @@ class RotationSafetyTests(unittest.TestCase):
         for variable, unit in (
             ("MOCK_ACTIVE", "wallpaper-daily.timer"),
             ("MOCK_ENABLED", "beautify-scene-follow.timer"),
-            ("MOCK_ACTIVE", "ezwallpaper-rotation.service"),
-            ("MOCK_ENABLED", "ezwallpaper-rotation.timer"),
+            ("MOCK_ACTIVE", "wallpaper-hourly.service"),
+            ("MOCK_ENABLED", "wallpaper-hourly.timer"),
         ):
             env = self.env.copy()
             env[variable] = unit
