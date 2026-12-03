@@ -115,6 +115,97 @@ class AcquisitionTests(unittest.TestCase):
         self.assertTrue(unrelated.exists())
         self.assertTrue((self.pool / "new").exists())
 
+    def _write_owned_state(self, path):
+        entry = {"name": path.name, "sha256": acquire.file_hash(path),
+                 "acquired_at": "2026-01-01T00:00:00+00:00",
+                 "provider": "bing", "size_bytes": path.stat().st_size}
+        self.state.mkdir()
+        (self.state / "state.json").write_text(json.dumps({
+            "schema_version": 1,
+            "pools": {str(self.pool.resolve()): {"entries": [entry], "pages": {}}},
+        }))
+
+    def test_retention_releases_user_reauthored_file(self):
+        owned = self.pool / "owned.jpg"
+        owned.write_bytes(b"original")
+        self._write_owned_state(owned)
+        owned.write_bytes(b"user edit")
+        with mock.patch.object(acquire.subprocess, "run",
+                               side_effect=self.fetch_result("new.jpg")):
+            messages = acquire.perform(self.args("--keep", "1"))
+        self.assertEqual(owned.read_bytes(), b"user edit")
+        self.assertTrue(any("Released unverified file: owned.jpg" in m for m in messages))
+        self.assertNotIn("owned.jpg", [e["name"] for e in self.state_record()["entries"]])
+
+    def test_retention_deletes_unchanged_owned_file(self):
+        owned = self.pool / "owned.jpg"
+        owned.write_bytes(b"original")
+        self._write_owned_state(owned)
+        with mock.patch.object(acquire.subprocess, "run",
+                               side_effect=self.fetch_result("new.jpg")):
+            messages = acquire.perform(self.args("--keep", "1"))
+        self.assertFalse(owned.exists())
+        self.assertTrue(any("Deleted by retention: owned.jpg" in m for m in messages))
+
+    def test_retention_dry_run_classifies_without_mutation(self):
+        owned = self.pool / "owned.jpg"
+        owned.write_bytes(b"original")
+        self._write_owned_state(owned)
+        owned.write_bytes(b"user edit")
+        clean = self.pool / "clean.jpg"
+        clean.write_bytes(b"unchanged")
+        state_path = self.state / "state.json"
+        state_data = json.loads(state_path.read_text())
+        state_data["pools"][str(self.pool.resolve())]["entries"].append({
+            "name": clean.name, "sha256": acquire.file_hash(clean),
+            "acquired_at": "2026-01-02T00:00:00+00:00", "provider": "bing",
+            "size_bytes": clean.stat().st_size,
+        })
+        newer = self.pool / "newer.jpg"
+        newer.write_bytes(b"also unchanged")
+        state_data["pools"][str(self.pool.resolve())]["entries"].append({
+            "name": newer.name, "sha256": acquire.file_hash(newer),
+            "acquired_at": "2026-01-03T00:00:00+00:00", "provider": "bing",
+            "size_bytes": newer.stat().st_size,
+        })
+        state_path.write_text(json.dumps(state_data))
+        before_state = state_path.read_bytes()
+        with mock.patch.object(acquire.subprocess, "run",
+                               side_effect=AssertionError("binary invoked")):
+            with mock.patch("builtins.print") as printer:
+                acquire.perform(self.args("--dry-run", "--keep", "1"))
+        output = " ".join(str(call) for call in printer.call_args_list)
+        self.assertIn("Released unverified file: owned.jpg", output)
+        self.assertIn("Planned deletion: clean.jpg", output)
+        self.assertEqual(owned.read_bytes(), b"user edit")
+        self.assertEqual(clean.read_bytes(), b"unchanged")
+        self.assertEqual((self.state / "state.json").read_bytes(), before_state)
+
+    def test_retention_skips_candidate_that_disappears_or_becomes_symlink(self):
+        for replacement in ("missing", "symlink"):
+            with self.subTest(replacement=replacement):
+                owned = self.pool / f"owned-{replacement}.jpg"
+                owned.write_bytes(b"original")
+                self._write_owned_state(owned)
+                original_plan = acquire.retention_plan
+                def mutate_after_plan(*args, **kwargs):
+                    result = original_plan(*args, **kwargs)
+                    owned.unlink()
+                    if replacement == "symlink":
+                        owned.symlink_to(self.root / "outside")
+                    return result
+                with mock.patch.object(acquire, "retention_plan", side_effect=mutate_after_plan):
+                    with mock.patch.object(acquire.subprocess, "run",
+                                           side_effect=self.fetch_result(f"new-{replacement}.jpg")):
+                        messages = acquire.perform(self.args("--keep", "1"))
+                self.assertTrue(owned.is_symlink() if replacement == "symlink" else not owned.exists())
+                self.assertFalse(any("Deleted by retention" in m for m in messages))
+                (self.state / "state.json").unlink()
+                import shutil
+                shutil.rmtree(self.state)
+                for item in self.pool.iterdir():
+                    item.unlink()
+
     def test_bad_manifest_fails_without_pruning(self):
         old = self.pool / "owned.jpg"
         old.write_bytes(b"old")
