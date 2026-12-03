@@ -52,10 +52,18 @@ per-pool ownership records authorize retention deletion.** Unrecorded files
 are not deleted or renamed, regardless of age, size, or name. `--keep N`
 limits the number of owned files, and `--max-bytes N` limits their combined
 recorded size; when either limit is exceeded, oldest owned entries are removed
-first. Each retention deletion is reported. No retention limit is enabled by
-default in the scheduled commands. State corruption or a failed fetch/invalid
-manifest fails closed before retention pruning. A single state lock prevents
-acquisition runs from interleaving.
+first. Each retention deletion is reported. State corruption or a failed
+fetch/invalid manifest fails closed before retention pruning. A single state
+lock prevents acquisition runs from interleaving.
+
+Retention is per pool, not per provider: the landscape pool is shared by Bing,
+Wallhaven, and Pexels, so the Wallhaven and Pexels landscape units can prune the
+oldest owned entries there regardless of which provider wrote them. Retention
+is oldest-first by `acquired_at` and can delete only entries recorded as owned;
+unowned and pre-existing files are never removed. Bing is exempt because its
+daily one-image fetch should not trigger pruning. Wallhaven and Pexels currently
+use a shared budget of 40 files / 300 MB (approximately 300000000 bytes) per
+pool; changing either budget is a single-flag edit in the relevant unit.
 
 Wallhaven and Pexels can optionally use `--cycle-pages N`; the cursor is
 persisted per pool and provider and wraps from page N to page 1. `--dry-run`
