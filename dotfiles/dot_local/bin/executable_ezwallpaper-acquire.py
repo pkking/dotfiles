@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+"""Acquire wallpapers through the pinned ezwallpaper command-line client."""
+
+import argparse
+from datetime import datetime, timezone
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import shlex
+import stat
+import subprocess
+import sys
+import tempfile
+from typing import Any
+
+PROVIDERS = {"bing", "pexel", "wallhaven"}
+STATE_DIR = Path(os.environ.get(
+    "XDG_STATE_HOME", str(Path.home() / ".local/state")
+)) / "ezwallpaper-acquire"
+DEFAULT_BINARY = Path.home() / ".local/bin/ezwallpaper"
+
+
+class AcquireError(RuntimeError):
+    """Raised when acquisition cannot proceed safely."""
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse the provider-specific acquisition options."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--backend", choices=sorted(PROVIDERS), required=True)
+    parser.add_argument("--dir", dest="pool", type=Path, required=True)
+    parser.add_argument("--count", type=int, required=True)
+    parser.add_argument("--keep", type=int)
+    parser.add_argument("--max-bytes", type=int)
+    parser.add_argument("--cycle-pages", type=int)
+    parser.add_argument("--query")
+    parser.add_argument("--orientation", choices=("landscape", "portrait"))
+    parser.add_argument("--page", type=int)
+    parser.add_argument("--bing-offset", type=int)
+    parser.add_argument("--resolution")
+    parser.add_argument("--token-file", type=Path)
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY,
+                        help=argparse.SUPPRESS)
+    return parser.parse_args(argv)
+
+
+def validate_args(args: argparse.Namespace) -> None:
+    """Validate provider limits and reject irrelevant provider options."""
+    limits = {"bing": (1, 8), "wallhaven": (1, 48), "pexel": (1, 64)}
+    low, high = limits[args.backend]
+    if not low <= args.count <= high:
+        raise AcquireError(f"count must be between {low} and {high}")
+    for value, label in ((args.keep, "keep"), (args.max_bytes, "max-bytes"),
+                         (args.cycle_pages, "cycle-pages")):
+        if value is not None and value < 1:
+            raise AcquireError(f"{label} must be positive")
+    if args.backend == "bing":
+        if args.bing_offset is not None and not 0 <= args.bing_offset <= 7:
+            raise AcquireError("bing-offset must be between 0 and 7")
+        if args.bing_offset is not None and args.bing_offset + args.count > 8:
+            raise AcquireError("bing-offset plus count must not exceed 8")
+        if any((args.query, args.orientation, args.page, args.token_file,
+                args.cycle_pages)):
+            raise AcquireError("provider options do not apply to Bing")
+    else:
+        if args.page is not None and not 1 <= args.page <= 20:
+            raise AcquireError("page must be between 1 and 20")
+        if args.bing_offset is not None or args.resolution:
+            raise AcquireError("Bing options do not apply to this provider")
+        if args.backend == "wallhaven" and args.token_file:
+            raise AcquireError("token-file only applies to Pexels")
+        if args.backend == "pexel" and args.token_file is None:
+            raise AcquireError("Pexels requires --token-file")
+    if args.backend not in ("wallhaven", "pexel") and args.cycle_pages is not None:
+        raise AcquireError("cycle-pages only applies to Wallhaven and Pexels")
+    if args.cycle_pages is not None and args.cycle_pages > 20:
+        raise AcquireError("cycle-pages must not exceed the upstream page limit of 20")
+    if args.cycle_pages is not None and args.page is not None:
+        raise AcquireError("use either --page or --cycle-pages, not both")
+
+
+def pool_path(pool: Path) -> Path:
+    """Validate the existing pool and return its canonical path."""
+    if pool.is_symlink() or not pool.exists() or not pool.is_dir():
+        raise AcquireError("pool must exist and must not be a symlink")
+    resolved = pool.resolve(strict=True)
+    if not os.access(resolved, os.W_OK | os.X_OK):
+        raise AcquireError("pool is not writable")
+    return resolved
+
+
+def token_is_safe(path: Path) -> bool:
+    """Check token metadata without reading or exposing its contents."""
+    try:
+        info = path.lstat()
+    except OSError:
+        return False
+    return (stat.S_ISREG(info.st_mode) and not stat.S_ISLNK(info.st_mode)
+            and info.st_mode & 0o077 == 0)
+
+
+def file_hash(path: Path) -> str:
+    """Return a streamed SHA-256 digest for a regular file."""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def snapshot(pool: Path) -> dict[str, tuple[int, int]]:
+    """Capture direct child names, sizes, and nanosecond mtimes."""
+    result = {}
+    for entry in pool.iterdir():
+        try:
+            info = entry.lstat()
+        except FileNotFoundError:
+            continue
+        result[entry.name] = (info.st_size, info.st_mtime_ns)
+    return result
+
+
+def load_state(path: Path) -> dict[str, Any]:
+    """Read acquisition state or initialize an empty state document."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"schema_version": 1, "pools": {}}
+    except (OSError, json.JSONDecodeError) as exc:
+        raise AcquireError(f"cannot read acquisition state: {exc}") from None
+    if (not isinstance(data, dict) or data.get("schema_version") != 1
+            or not isinstance(data.get("pools"), dict)):
+        raise AcquireError("acquisition state has an invalid schema")
+    return data
+
+
+def save_state(path: Path, data: dict[str, Any]) -> None:
+    """Atomically persist acquisition state with private permissions."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".state-", dir=path.parent)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(data, stream, indent=2, sort_keys=True)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def command_for(args: argparse.Namespace, page: int | None) -> list[str]:
+    """Build the pinned client's fetch command without invoking a shell."""
+    command = [str(args.binary), "fetch", "--json", "--backend", args.backend,
+               "--dir", str(args.pool), "--count", str(args.count)]
+    if args.backend == "bing":
+        if args.bing_offset is not None:
+            command += ["--bing-offset", str(args.bing_offset)]
+        if args.resolution:
+            command += ["--resolution", args.resolution]
+    else:
+        if args.query:
+            command += ["--query", args.query]
+        if args.orientation:
+            command += ["--orientation", args.orientation]
+        if page is not None:
+            command += ["--page", str(page)]
+        if args.backend == "pexel":
+            command += ["--token-file", str(args.token_file)]
+    return command
+
+
+def manifest_assets(stdout: str, pool: Path) -> list[dict[str, Any]]:
+    """Validate fetch JSON and constrain every reported file to the pool."""
+    try:
+        data = json.loads(stdout)
+    except json.JSONDecodeError:
+        raise AcquireError("ezwallpaper returned invalid JSON") from None
+    if (not isinstance(data, dict) or data.get("schema_version") != 1
+            or not isinstance(data.get("assets"), list)):
+        raise AcquireError("ezwallpaper returned an invalid manifest")
+    assets = []
+    for asset in data["assets"]:
+        if (not isinstance(asset, dict) or not isinstance(asset.get("path"), str)
+                or not isinstance(asset.get("source"), str)
+                or type(asset.get("size_bytes")) is not int):
+            raise AcquireError("ezwallpaper returned an invalid asset")
+        path = Path(asset["path"])
+        if not path.is_absolute():
+            path = pool / path
+        if path.parent.resolve() != pool or path.name in ("", ".", ".."):
+            raise AcquireError("manifest asset path is outside the pool")
+        assets.append({**asset, "path": path})
+    return assets
+
+
+def perform(args: argparse.Namespace) -> list[str]:
+    """Fetch assets, suppress duplicate content, and enforce owned retention."""
+    validate_args(args)
+    pool = pool_path(args.pool)
+    args.pool = pool
+    if not args.binary.is_file() or not os.access(args.binary, os.X_OK):
+        raise AcquireError("ezwallpaper is not executable")
+    if args.backend == "pexel" and not token_is_safe(args.token_file):
+        raise AcquireError("Pexels token file must be regular, non-symlink, mode 0600")
+
+    state_file = STATE_DIR / "state.json"
+    if args.dry_run:
+        state = load_state(state_file) if state_file.exists() else {
+            "schema_version": 1, "pools": {},
+        }
+        record = state["pools"].get(str(pool), {"entries": [], "pages": {}})
+        page = args.page
+        if args.backend != "bing" and args.cycle_pages is not None:
+            page = int(record.get("pages", {}).get(args.backend, 1))
+            if not 1 <= page <= args.cycle_pages:
+                page = 1
+        print("Planned command: " + shlex.join(command_for(args, page)))
+        for name in retention_plan(pool, record.get("entries", []),
+                                   args.keep, args.max_bytes):
+            print(f"Planned deletion: {name}")
+        return []
+
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lock_path = STATE_DIR / "lock"
+    with lock_path.open("a", encoding="utf-8") as lock:
+        os.chmod(lock_path, 0o600)
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        state = load_state(state_file)
+        pool_key = str(pool)
+        record = state["pools"].setdefault(pool_key, {"entries": [], "pages": {}})
+        entries = record.get("entries", [])
+        if (not isinstance(entries, list)
+                or any(not isinstance(item, dict)
+                       or not isinstance(item.get("name"), str)
+                       or not isinstance(item.get("sha256"), str)
+                       or not isinstance(item.get("acquired_at"), str)
+                       or not isinstance(item.get("provider"), str)
+                       or type(item.get("size_bytes")) is not int
+                       or item["size_bytes"] < 0 for item in entries)):
+            raise AcquireError("pool ownership state is invalid")
+        page = None
+        if args.backend != "bing":
+            page = args.page
+            if args.cycle_pages is not None:
+                pages = record.setdefault("pages", {})
+                page = int(pages.get(args.backend, 1))
+                if not 1 <= page <= args.cycle_pages:
+                    page = 1
+        command = command_for(args, page)
+        before = snapshot(pool)
+        try:
+            result = subprocess.run(command, text=True, capture_output=True,
+                                    check=False, timeout=600)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise AcquireError(f"ezwallpaper invocation failed: {exc}") from None
+        if result.returncode != 0:
+            raise AcquireError(f"ezwallpaper exited with status {result.returncode}")
+        assets = manifest_assets(result.stdout, pool)
+
+        known_hashes = {item.get("sha256") for item in entries
+                        if isinstance(item, dict)}
+        output = []
+        for asset in assets:
+            path = asset["path"]
+            if path.is_symlink() or not path.is_file():
+                raise AcquireError("manifest asset is missing or not a regular file")
+            digest = file_hash(path)
+            if digest in known_hashes:
+                if path.name not in before:
+                    path.unlink()
+                output.append(f"Duplicate suppressed: {path.name}")
+                continue
+            previous = next((item for item in entries
+                             if isinstance(item, dict) and item.get("name") == path.name), None)
+            if path.name in before and previous is None:
+                output.append(f"Unowned pre-existing file left unmanaged: {path.name}")
+                continue
+            if previous is not None:
+                entries.remove(previous)
+            entry = {"name": path.name, "sha256": digest,
+                     "acquired_at": datetime.now(timezone.utc).isoformat(),
+                     "provider": args.backend, "size_bytes": path.stat().st_size}
+            entries.append(entry)
+            known_hashes.add(digest)
+            output.append(f"Acquired: {path.name}")
+
+        if args.cycle_pages is not None:
+            record.setdefault("pages", {})[args.backend] = (
+                page % args.cycle_pages + 1)
+        for name in retention_plan(pool, entries, args.keep, args.max_bytes):
+            candidate = pool / name
+            if candidate.is_file() and not candidate.is_symlink():
+                candidate.unlink()
+                output.append(f"Deleted by retention: {name}")
+            entries[:] = [item for item in entries if item.get("name") != name]
+        record["entries"] = entries
+        state["pools"][pool_key] = record
+        save_state(state_file, state)
+        return output
+
+
+def retention_plan(pool: Path, entries: list[dict[str, Any]],
+                   keep: int | None, max_bytes: int | None) -> list[str]:
+    """Choose oldest owned files to remove until requested limits are met."""
+    owned = []
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+            continue
+        path = pool / entry["name"]
+        if path.parent == pool and path.is_file() and not path.is_symlink():
+            owned.append(entry)
+    owned.sort(key=lambda item: item.get("acquired_at", ""))
+    remaining = list(owned)
+    deletions = []
+    total = sum(int(item.get("size_bytes", 0)) for item in remaining)
+    while remaining and ((keep is not None and len(remaining) > keep)
+                         or (max_bytes is not None and total > max_bytes)):
+        oldest = remaining.pop(0)
+        deletions.append(oldest["name"])
+        total -= int(oldest.get("size_bytes", 0))
+    return deletions
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run one acquisition and print non-secret status messages."""
+    try:
+        for line in perform(parse_args(argv)):
+            print(line)
+    except AcquireError as exc:
+        print(f"ezwallpaper-acquire: {exc}", file=sys.stderr)
+        return 1
+    except BlockingIOError:
+        print("ezwallpaper-acquire: another acquisition is running", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

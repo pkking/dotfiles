@@ -1,0 +1,15 @@
+[Unit]
+Description=Acquire landscape wallpapers from Pexels
+
+[Service]
+# chezmoi does not enable this unit.
+Type=oneshot
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/share/wallpapers/ezwallpaper-mocha/landscape %h/.local/state/ezwallpaper-acquire
+UMask=0077
+ExecCondition=/usr/bin/test -f %h/.config/ezwallpaper/pexels.token
+ExecStartPre=/usr/bin/test -x %h/.local/bin/ezwallpaper
+ExecStart=%h/.local/bin/executable_ezwallpaper-acquire.py --backend pexel --dir %h/.local/share/wallpapers/ezwallpaper-mocha/landscape --count 8 --orientation landscape --cycle-pages 20 --token-file %h/.config/ezwallpaper/pexels.token

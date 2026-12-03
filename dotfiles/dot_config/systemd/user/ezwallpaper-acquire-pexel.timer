@@ -1,0 +1,10 @@
+[Unit]
+Description=Pexels wallpaper acquisition every twelve hours
+
+[Timer]
+OnCalendar=*-*-* 00/12:50
+Persistent=true
+Unit=ezwallpaper-acquire-pexel.service
+
+[Install]
+WantedBy=timers.target

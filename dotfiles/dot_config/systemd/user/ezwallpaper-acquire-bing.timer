@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Bing wallpaper acquisition schedule
+
+[Timer]
+OnCalendar=*-*-* 09:00
+RandomizedDelaySec=5m
+Persistent=true
+Unit=ezwallpaper-acquire-bing.service
+
+[Install]
+WantedBy=timers.target

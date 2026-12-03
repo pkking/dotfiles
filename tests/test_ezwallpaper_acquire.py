@@ -1,0 +1,216 @@
+"""Hermetic tests for the per-source wallpaper acquisition wrapper."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest import mock
+
+SCRIPT = (Path(__file__).parents[1] / "dotfiles/dot_local/bin/"
+          "executable_ezwallpaper-acquire.py")
+spec = importlib.util.spec_from_file_location("ezwallpaper_acquire", SCRIPT)
+acquire = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(acquire)
+
+
+class AcquisitionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.pool = self.root / "pool"
+        self.pool.mkdir()
+        self.binary = self.root / "ezwallpaper"
+        self.binary.write_text("fake executable")
+        self.binary.chmod(0o755)
+        self.state = self.root / "state"
+        self.patcher = mock.patch.object(acquire, "STATE_DIR", self.state)
+        self.patcher.start()
+        self.addCleanup(self.patcher.stop)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def args(self, *extra):
+        return acquire.parse_args([
+            "--backend", "bing", "--dir", str(self.pool), "--count", "1",
+            "--binary", str(self.binary), *extra,
+        ])
+
+    def state_record(self):
+        return json.loads((self.state / "state.json").read_text())["pools"][
+            str(self.pool.resolve())]
+
+    def fetch_result(self, name, content=b"asset", status=0, stdout=None):
+        def run(command, **kwargs):
+            target = self.pool / name
+            if stdout is None:
+                target.write_bytes(content)
+            text = stdout if stdout is not None else json.dumps({
+                "schema_version": 1,
+                "assets": [{"source": "bing", "path": str(target),
+                            "size_bytes": len(content)}],
+            })
+            return mock.Mock(returncode=status, stdout=text, stderr="")
+        return run
+
+    def test_duplicate_hash_is_deleted_not_recorded(self):
+        existing = self.pool / "old.jpg"
+        existing.write_bytes(b"same")
+        record = {"entries": [{
+            "name": existing.name,
+            "sha256": acquire.file_hash(existing),
+            "acquired_at": "2026-01-01T00:00:00+00:00",
+            "provider": "bing", "size_bytes": 4,
+        }], "pages": {}}
+        self.state.mkdir()
+        (self.state / "state.json").write_text(json.dumps({
+            "schema_version": 1, "pools": {str(self.pool.resolve()): record},
+        }))
+        with mock.patch.object(acquire.subprocess, "run",
+                               side_effect=self.fetch_result("new.jpg", b"same")):
+            messages = acquire.perform(self.args())
+        self.assertFalse((self.pool / "new.jpg").exists())
+        self.assertEqual([item["name"] for item in self.state_record()["entries"]],
+                         ["old.jpg"])
+        self.assertTrue(any("Duplicate suppressed" in item for item in messages))
+
+    def test_same_name_with_changed_content_is_not_a_hash_duplicate(self):
+        existing = self.pool / "same.jpg"
+        existing.write_bytes(b"old content")
+        self.state.mkdir()
+        entry = {"name": existing.name, "sha256": acquire.file_hash(existing),
+                 "acquired_at": "2026-01-01T00:00:00+00:00", "provider": "bing",
+                 "size_bytes": len(b"old content")}
+        (self.state / "state.json").write_text(json.dumps({
+            "schema_version": 1,
+            "pools": {str(self.pool.resolve()): {"entries": [entry], "pages": {}}},
+        }))
+        with mock.patch.object(acquire.subprocess, "run",
+                               side_effect=self.fetch_result("same.jpg", b"new content")):
+            messages = acquire.perform(self.args())
+        self.assertEqual(existing.read_bytes(), b"new content")
+        self.assertEqual(self.state_record()["entries"][0]["sha256"],
+                         acquire.file_hash(existing))
+        self.assertTrue(any("Acquired" in item for item in messages))
+        self.assertFalse(any("Duplicate" in item for item in messages))
+
+    def test_retention_count_and_bytes_only_delete_owned_entries(self):
+        now = "2026-01-01T00:00:00+00:00"
+        owned = []
+        for name, content, stamp in (("old", b"1234", "1"),
+                                     ("middle", b"5678", "2"),
+                                     ("new", b"90", "3")):
+            path = self.pool / name
+            path.write_bytes(content)
+            owned.append({"name": name, "sha256": acquire.file_hash(path),
+                          "acquired_at": now + stamp, "provider": "bing",
+                          "size_bytes": len(content)})
+        unrelated = self.pool / "user.jpg"
+        unrelated.write_bytes(b"untouched")
+        deletions = acquire.retention_plan(self.pool, owned, keep=2, max_bytes=5)
+        self.assertEqual(deletions, ["old", "middle"])
+        for name in deletions:
+            (self.pool / name).unlink()
+        self.assertTrue(unrelated.exists())
+        self.assertTrue((self.pool / "new").exists())
+
+    def test_bad_manifest_fails_without_pruning(self):
+        old = self.pool / "owned.jpg"
+        old.write_bytes(b"old")
+        self.state.mkdir()
+        record = {"entries": [{"name": old.name, "sha256": acquire.file_hash(old),
+                              "acquired_at": "1", "provider": "bing",
+                              "size_bytes": 3}], "pages": {}}
+        (self.state / "state.json").write_text(json.dumps({
+            "schema_version": 1, "pools": {str(self.pool.resolve()): record},
+        }))
+        bad = self.fetch_result("ignored", stdout="not json")
+        with mock.patch.object(acquire.subprocess, "run", side_effect=bad):
+            with self.assertRaises(acquire.AcquireError):
+                acquire.perform(self.args("--keep", "1"))
+        self.assertEqual(old.read_bytes(), b"old")
+        self.assertFalse((self.pool / "ignored").exists())
+
+    def test_nonzero_fetch_fails_without_pruning(self):
+        old = self.pool / "owned.jpg"
+        old.write_bytes(b"old")
+        with mock.patch.object(acquire.subprocess, "run",
+                               side_effect=self.fetch_result("new", status=9)):
+            with self.assertRaisesRegex(acquire.AcquireError, "status 9"):
+                acquire.perform(self.args("--keep", "1"))
+        self.assertTrue(old.exists())
+
+    def test_manifest_path_outside_pool_is_rejected(self):
+        elsewhere = self.root / "outside"
+        elsewhere.write_text("keep")
+        response = json.dumps({"schema_version": 1, "assets": [{
+            "source": "bing", "path": str(elsewhere), "size_bytes": 4,
+        }]})
+        with mock.patch.object(acquire.subprocess, "run",
+                               side_effect=self.fetch_result("unused", stdout=response)):
+            with self.assertRaisesRegex(acquire.AcquireError, "outside"):
+                acquire.perform(self.args())
+        self.assertEqual(elsewhere.read_text(), "keep")
+
+    def test_symlink_pool_is_refused(self):
+        alias = self.root / "alias"
+        alias.symlink_to(self.pool, target_is_directory=True)
+        with self.assertRaises(acquire.AcquireError):
+            acquire.perform(acquire.parse_args([
+                "--backend", "bing", "--dir", str(alias), "--count", "1",
+                "--binary", str(self.binary),
+            ]))
+
+    def test_dry_run_does_not_mutate_filesystem_or_run_binary(self):
+        prior = self.pool / "user.jpg"
+        prior.write_bytes(b"keep")
+        before = {path.name: path.read_bytes() for path in self.pool.iterdir()}
+        with mock.patch.object(acquire.subprocess, "run",
+                               side_effect=AssertionError("binary invoked")):
+            with mock.patch("builtins.print") as printer:
+                acquire.perform(self.args("--dry-run", "--keep", "1"))
+        self.assertEqual({path.name: path.read_bytes() for path in self.pool.iterdir()},
+                         before)
+        self.assertFalse(self.state.exists())
+        self.assertIn("Planned command", " ".join(str(c) for c in printer.call_args_list))
+
+    def test_page_cycle_advances_and_wraps(self):
+        args = acquire.parse_args([
+            "--backend", "wallhaven", "--dir", str(self.pool), "--count", "1",
+            "--cycle-pages", "2", "--binary", str(self.binary),
+        ])
+        pages = []
+        def run(command, **kwargs):
+            pages.append(command[command.index("--page") + 1])
+            filename = f"image-{len(pages)}"
+            target = self.pool / filename
+            target.write_bytes(filename.encode())
+            return mock.Mock(returncode=0, stdout=json.dumps({
+                "schema_version": 1, "assets": [{"source": "wallhaven",
+                    "path": str(target), "size_bytes": len(filename)}],
+            }), stderr="")
+        with mock.patch.object(acquire.subprocess, "run", side_effect=run):
+            acquire.perform(args)
+            acquire.perform(args)
+            acquire.perform(args)
+        self.assertEqual(pages, ["1", "2", "1"])
+
+    def test_token_never_appears_in_output(self):
+        secret = "DO_NOT_LEAK_TEST_TOKEN"
+        token = self.root / "token"
+        token.write_text(secret)
+        token.chmod(0o600)
+        args = acquire.parse_args([
+            "--backend", "pexel", "--dir", str(self.pool), "--count", "1",
+            "--token-file", str(token), "--binary", str(self.binary), "--dry-run",
+        ])
+        with mock.patch("builtins.print") as printer:
+            acquire.perform(args)
+        output = " ".join(str(call) for call in printer.call_args_list)
+        self.assertNotIn(secret, output)
+        self.assertIn(str(token), output)
+
+
+if __name__ == "__main__":
+    unittest.main()
