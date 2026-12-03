@@ -1,11 +1,39 @@
 """Regression tests for acquisition systemd unit paths and state sandboxing."""
 from pathlib import Path
 import re
+import tempfile
 import unittest
 
 REPO = Path(__file__).parents[1]
 UNIT_DIR = REPO / "dotfiles/dot_config/systemd/user"
 SOURCE_BIN_DIR = REPO / "dotfiles/dot_local/bin"
+CHEZMOI_ATTRIBUTE_PREFIXES = (
+    "executable_",
+    "private_",
+    "symlink_",
+    "encrypted_",
+    "readonly_",
+    "empty_",
+    "literal_",
+    "exact_",
+)
+
+
+def source_for_deployed(deployed_name: str, source_dir: Path) -> Path | None:
+    """Return the chezmoi source for a deployed basename, if it exists."""
+    if deployed_name.startswith(CHEZMOI_ATTRIBUTE_PREFIXES):
+        return None
+
+    for source_name in (
+        f"executable_{deployed_name}",
+        f"symlink_{deployed_name}",
+        f"private_{deployed_name}",
+        deployed_name,
+    ):
+        source_path = source_dir / source_name
+        if source_path.is_file():
+            return source_path
+    return None
 
 
 class AcquisitionUnitTests(unittest.TestCase):
@@ -19,14 +47,36 @@ class AcquisitionUnitTests(unittest.TestCase):
                 match = re.search(r"%h/\.local/bin/([^\s]+)", line)
                 if match:
                     deployed_name = match.group(1)
-                    source_names = (
-                        deployed_name,
-                        f"executable_{deployed_name}",
-                        f"symlink_{deployed_name}",
+                    source = source_for_deployed(deployed_name, SOURCE_BIN_DIR)
+                    self.assertIsNotNone(
+                        source, f"{service.name}: missing source for {deployed_name}"
                     )
-                    self.assertTrue(any((SOURCE_BIN_DIR / name).is_file()
-                                        for name in source_names),
-                                    f"{service.name}: missing source for {deployed_name}")
+                    self.assertTrue(source.is_file(), source)
+
+    def test_chezmoi_attribute_leaks_are_rejected(self):
+        leaked_names = (
+            "executable_ezwallpaper-acquire.py",
+            "symlink_ezwallpaper-acquire.py",
+            "private_ezwallpaper-acquire.py",
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source_dir = Path(temp_dir)
+            for deployed_name in leaked_names:
+                (source_dir / deployed_name).touch()
+            for deployed_name in leaked_names:
+                with self.subTest(deployed_name=deployed_name):
+                    self.assertIsNone(source_for_deployed(deployed_name, source_dir))
+
+    def test_exec_start_uses_deployed_acquire_path(self):
+        services = sorted(UNIT_DIR.glob("ezwallpaper-acquire*.service"))
+        for service in services:
+            lines = service.read_text().splitlines()
+            exec_start = [line for line in lines if line.startswith("ExecStart=")]
+            self.assertEqual(len(exec_start), 1, service.name)
+            self.assertIn("%h/.local/bin/ezwallpaper-acquire.py", exec_start[0], service.name)
+            for line in lines:
+                if line.startswith(("ExecStart=", "ExecStartPre=")):
+                    self.assertNotIn("executable_", line, f"{service.name}: {line}")
 
     def test_read_only_home_units_declare_state_directory(self):
         for service in sorted(UNIT_DIR.glob("ezwallpaper-acquire*.service")):
