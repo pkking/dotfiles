@@ -52,9 +52,12 @@ per-pool ownership records authorize retention deletion.** Unrecorded files
 are not deleted or renamed, regardless of age, size, or name. `--keep N`
 limits the number of owned files, and `--max-bytes N` limits their combined
 recorded size; when either limit is exceeded, oldest owned entries are removed
-first. Each retention deletion is reported. State corruption or a failed
-fetch/invalid manifest fails closed before retention pruning. A single state
-lock prevents acquisition runs from interleaving.
+first. Before unlinking, retention re-verifies the candidate's recorded
+SHA-256. If its content no longer matches, the file is released from ownership
+rather than deleted, so user re-authored files are never pruned. Each deletion
+and release is reported. State corruption or a failed fetch/invalid manifest
+fails closed before retention pruning. A single state lock prevents acquisition
+runs from interleaving.
 
 Retention is per pool, not per provider: the landscape pool is shared by Bing,
 Wallhaven, and Pexels, so the Wallhaven and Pexels landscape units can prune the
@@ -67,8 +70,8 @@ pool; changing either budget is a single-flag edit in the relevant unit.
 
 Wallhaven and Pexels can optionally use `--cycle-pages N`; the cursor is
 persisted per pool and provider and wraps from page N to page 1. `--dry-run`
-prints the planned client command and any retention deletions without invoking
-the client or changing the filesystem.
+prints the planned client command and classifies retention deletions and
+released unverified files without invoking the client or changing the filesystem.
 
 ## Pinned client limits
 

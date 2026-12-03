@@ -221,9 +221,13 @@ def perform(args: argparse.Namespace) -> list[str]:
             if not 1 <= page <= args.cycle_pages:
                 page = 1
         print("Planned command: " + shlex.join(command_for(args, page)))
-        for name in retention_plan(pool, record.get("entries", []),
-                                   args.keep, args.max_bytes):
+        released = []
+        deletions = retention_plan(pool, record.get("entries", []),
+                                   args.keep, args.max_bytes, released)
+        for name in deletions:
             print(f"Planned deletion: {name}")
+        for name in released:
+            print(f"Released unverified file: {name}")
         return []
 
     STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -293,12 +297,42 @@ def perform(args: argparse.Namespace) -> list[str]:
         if args.cycle_pages is not None:
             record.setdefault("pages", {})[args.backend] = (
                 page % args.cycle_pages + 1)
-        for name in retention_plan(pool, entries, args.keep, args.max_bytes):
+        released = []
+        deletions = retention_plan(pool, entries, args.keep, args.max_bytes,
+                                   released)
+        for name in released:
+            entries[:] = [item for item in entries if item.get("name") != name]
+            output.append(f"Released unverified file: {name}")
+        for name in deletions:
             candidate = pool / name
-            if candidate.is_file() and not candidate.is_symlink():
+            try:
+                info = candidate.lstat()
+                if (not stat.S_ISREG(info.st_mode)
+                        or stat.S_ISLNK(info.st_mode)
+                        or candidate.parent != pool):
+                    entries[:] = [item for item in entries
+                                  if item.get("name") != name]
+                    continue
+                entry = next((item for item in entries
+                              if item.get("name") == name), None)
+                if entry is None:
+                    continue
+                if file_hash(candidate) != entry["sha256"]:
+                    entries.remove(entry)
+                    output.append(f"Released unverified file: {name}")
+                    continue
+                info = candidate.lstat()
+                if not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode):
+                    entries.remove(entry)
+                    continue
                 candidate.unlink()
                 output.append(f"Deleted by retention: {name}")
-            entries[:] = [item for item in entries if item.get("name") != name]
+                entries.remove(entry)
+            except FileNotFoundError:
+                entries[:] = [item for item in entries
+                              if item.get("name") != name]
+            except OSError:
+                continue
         record["entries"] = entries
         state["pools"][pool_key] = record
         save_state(state_file, state)
@@ -306,15 +340,28 @@ def perform(args: argparse.Namespace) -> list[str]:
 
 
 def retention_plan(pool: Path, entries: list[dict[str, Any]],
-                   keep: int | None, max_bytes: int | None) -> list[str]:
-    """Choose oldest owned files to remove until requested limits are met."""
+                   keep: int | None, max_bytes: int | None,
+                   released: list[str] | None = None) -> list[str]:
+    """Choose verified owned files to remove until requested limits are met."""
     owned = []
     for entry in entries:
         if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
             continue
         path = pool / entry["name"]
-        if path.parent == pool and path.is_file() and not path.is_symlink():
-            owned.append(entry)
+        if path.parent != pool:
+            continue
+        try:
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode):
+                continue
+            digest = file_hash(path)
+        except OSError:
+            continue
+        if digest != entry.get("sha256"):
+            if released is not None:
+                released.append(entry["name"])
+            continue
+        owned.append(entry)
     owned.sort(key=lambda item: item.get("acquired_at", ""))
     remaining = list(owned)
     deletions = []
