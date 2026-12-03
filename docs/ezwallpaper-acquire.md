@@ -33,9 +33,14 @@ other permission bits (normally mode `0600`).
 
 ## Ownership and retention safety
 
-`executable_ezwallpaper-acquire.py` invokes the pinned `ezwallpaper fetch
---json` client; it performs no HTTP itself. The client may overwrite a
-same-named file and provides no hash or garbage collection. The wrapper hashes
+The chezmoi source file `dotfiles/dot_local/bin/executable_ezwallpaper-acquire.py`
+is deployed as `~/.local/bin/ezwallpaper-acquire.py`; it invokes the pinned
+`ezwallpaper fetch --json` client and performs no HTTP itself. Systemd units
+must reference the deployed path, never the source filename or its
+`executable_` attribute prefix. `StateDirectory=ezwallpaper-acquire` provides
+`$XDG_STATE_HOME/ezwallpaper-acquire` (mode `0700`) and keeps it writable under
+`ProtectHome=read-only`. The client may overwrite a same-named file and
+provides no hash or garbage collection. The wrapper hashes
 reported contents (streamed SHA-256), suppresses content already present in
 its per-pool state index, and records successfully acquired files with name,
 hash, acquisition time, and provider. A duplicate is removed only when it is a
