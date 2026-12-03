@@ -154,9 +154,17 @@ def save_state(path: Path, data: dict[str, Any]) -> None:
             os.unlink(temporary)
 
 
+def validate_command_shape(command: list[str]) -> None:
+    """Reject commands that put options after the fetch subcommand."""
+    if len(command) < 2 or command[-2:] != ["fetch", "--json"]:
+        raise AcquireError("ezwallpaper options must precede 'fetch --json'")
+    if command.count("fetch") != 1:
+        raise AcquireError("ezwallpaper command must contain exactly one fetch subcommand")
+
+
 def command_for(args: argparse.Namespace, page: int | None) -> list[str]:
     """Build the pinned client's fetch command without invoking a shell."""
-    command = [str(args.binary), "fetch", "--json", "--backend", args.backend,
+    command = [str(args.binary), "--backend", args.backend,
                "--dir", str(args.pool), "--count", str(args.count)]
     if args.backend == "bing":
         if args.bing_offset is not None:
@@ -172,6 +180,8 @@ def command_for(args: argparse.Namespace, page: int | None) -> list[str]:
             command += ["--page", str(page)]
         if args.backend == "pexel":
             command += ["--token-file", str(args.token_file)]
+    command += ["fetch", "--json"]
+    validate_command_shape(command)
     return command
 
 
