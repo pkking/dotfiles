@@ -78,6 +78,28 @@ class AcquisitionUnitTests(unittest.TestCase):
                 if line.startswith(("ExecStart=", "ExecStartPre=")):
                     self.assertNotIn("executable_", line, f"{service.name}: {line}")
 
+    def test_multi_image_acquire_units_set_positive_retention_limits(self):
+        for service in sorted(UNIT_DIR.glob("ezwallpaper-acquire*.service")):
+            lines = service.read_text().splitlines()
+            exec_start = next(line.partition("=")[2] for line in lines
+                              if line.startswith("ExecStart="))
+            count_match = re.search(r"(?:^|\s)--count\s+(\d+)(?:\s|$)", exec_start)
+            self.assertIsNotNone(count_match, service.name)
+            if int(count_match.group(1)) <= 1:
+                continue
+            for flag in ("--keep", "--max-bytes"):
+                match = re.search(rf"(?:^|\s){re.escape(flag)}\s+(\d+)(?:\s|$)",
+                                  exec_start)
+                self.assertIsNotNone(match, f"{service.name}: missing {flag}")
+                self.assertGreater(int(match.group(1)), 0,
+                                   f"{service.name}: {flag} must be positive")
+
+    def test_bing_unit_does_not_prune_pool(self):
+        service = UNIT_DIR / "ezwallpaper-acquire-bing.service"
+        exec_start = next(line.partition("=")[2] for line in service.read_text().splitlines()
+                          if line.startswith("ExecStart="))
+        self.assertNotRegex(exec_start, r"(?:^|\s)--(?:keep|max-bytes)(?:\s|$)")
+
     def test_read_only_home_units_declare_state_directory(self):
         for service in sorted(UNIT_DIR.glob("ezwallpaper-acquire*.service")):
             lines = service.read_text().splitlines()

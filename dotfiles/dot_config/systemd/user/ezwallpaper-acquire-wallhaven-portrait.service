@@ -12,4 +12,4 @@ StateDirectory=ezwallpaper-acquire
 ReadWritePaths=%h/.local/share/wallpapers/ezwallpaper-mocha/portrait
 UMask=0077
 ExecStartPre=/usr/bin/test -x %h/.local/bin/ezwallpaper
-ExecStart=%h/.local/bin/ezwallpaper-acquire.py --backend wallhaven --dir %h/.local/share/wallpapers/ezwallpaper-mocha/portrait --count 12 --orientation portrait --cycle-pages 20
+ExecStart=%h/.local/bin/ezwallpaper-acquire.py --backend wallhaven --dir %h/.local/share/wallpapers/ezwallpaper-mocha/portrait --count 12 --orientation portrait --cycle-pages 20 --keep 40 --max-bytes 300000000
