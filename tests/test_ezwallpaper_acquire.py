@@ -41,6 +41,36 @@ class AcquisitionTests(unittest.TestCase):
         return json.loads((self.state / "state.json").read_text())["pools"][
             str(self.pool.resolve())]
 
+    def test_commands_put_all_global_options_before_fetch(self):
+        token = self.root / "token"
+        cases = [
+            ("bing", ["--bing-offset", "2", "--resolution", "1920x1080"]),
+            ("wallhaven", ["--query", "nature", "--orientation", "landscape",
+                           "--page", "3"]),
+            ("pexel", ["--query", "nature", "--orientation", "portrait",
+                       "--page", "4", "--token-file", str(token)]),
+        ]
+        for backend, options in cases:
+            with self.subTest(backend=backend):
+                args = acquire.parse_args([
+                    "--backend", backend, "--dir", str(self.pool), "--count", "1",
+                    "--binary", str(self.binary), *options,
+                ])
+                command = acquire.command_for(args, page=args.page)
+                acquire.validate_command_shape(command)
+                self.assertEqual(command[-2:], ["fetch", "--json"])
+                fetch_index = command.index("fetch")
+                self.assertEqual(command[fetch_index:], ["fetch", "--json"])
+                self.assertIn("--backend", command[:fetch_index])
+                self.assertIn("--dir", command[:fetch_index])
+                self.assertIn("--count", command[:fetch_index])
+
+    def test_command_shape_validator_rejects_old_broken_order(self):
+        broken = [str(self.binary), "fetch", "--json", "--backend", "bing",
+                  "--dir", str(self.pool), "--count", "1"]
+        with self.assertRaises(acquire.AcquireError):
+            acquire.validate_command_shape(broken)
+
     def fetch_result(self, name, content=b"asset", status=0, stdout=None):
         def run(command, **kwargs):
             target = self.pool / name
