@@ -1,0 +1,14 @@
+[Unit]
+Description=Acquire portrait wallpapers from Wallhaven
+
+[Service]
+# chezmoi does not enable this unit.
+Type=oneshot
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/share/wallpapers/ezwallpaper-mocha/portrait %h/.local/state/ezwallpaper-acquire
+UMask=0077
+ExecStartPre=/usr/bin/test -x %h/.local/bin/ezwallpaper
+ExecStart=%h/.local/bin/executable_ezwallpaper-acquire.py --backend wallhaven --dir %h/.local/share/wallpapers/ezwallpaper-mocha/portrait --count 12 --orientation portrait --cycle-pages 20

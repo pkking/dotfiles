@@ -1,0 +1,10 @@
+[Unit]
+Description=Wallhaven portrait wallpaper acquisition every six hours
+
+[Timer]
+OnCalendar=*-*-* 00/6:40
+Persistent=true
+Unit=ezwallpaper-acquire-wallhaven-portrait.service
+
+[Install]
+WantedBy=timers.target

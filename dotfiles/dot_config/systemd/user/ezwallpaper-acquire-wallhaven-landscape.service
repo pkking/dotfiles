@@ -1,0 +1,14 @@
+[Unit]
+Description=Acquire landscape wallpapers from Wallhaven
+
+[Service]
+# chezmoi does not enable this unit.
+Type=oneshot
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/share/wallpapers/ezwallpaper-mocha/landscape %h/.local/state/ezwallpaper-acquire
+UMask=0077
+ExecStartPre=/usr/bin/test -x %h/.local/bin/ezwallpaper
+ExecStart=%h/.local/bin/executable_ezwallpaper-acquire.py --backend wallhaven --dir %h/.local/share/wallpapers/ezwallpaper-mocha/landscape --count 12 --query nature --orientation landscape --cycle-pages 20
