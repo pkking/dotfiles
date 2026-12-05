@@ -7,7 +7,7 @@
 > of present state. Its early proposed hourly scheduler, pool paths, and readiness notes
 > are superseded by the current integrations documented in [rotation B](ezwallpaper-rotation-b.md),
 > [configuration](ezwallpaper-config.md), and [acquisition](ezwallpaper-acquire.md).
-> Current source templates use schema-v1 `rotation.json` (`owner` plus outputs with
+> Current source templates use schema-v1 `rotation-profile.json` (`owner` plus outputs with
 > `name`, `dir`, `recursive`, and `follow_symlinks`) and schema-v1 `rotation-profile.json`
 > (`owner` plus outputs with `name`, `dir`, and `recursive`). Rotation B is a distinct
 > alternative profile/integration; do not infer deployment or enablement from this record.
@@ -241,7 +241,7 @@ chezmoi diff -- ~/.config/noctalia/desktop.toml ~/.config/systemd/user/wallpaper
 - `docs/niri-noctalia.md`：桌面、Noctalia 壁纸配置和既有任务说明（当前为脏文件；仅供只读参考，本次不修改）。
 - `dotfiles/dot_config/noctalia/desktop.toml.tmpl`：Noctalia 源模板。
 - `dotfiles/dot_config/niri/private_config.kdl`：当前 Niri 显示器配置。
-- `dotfiles/dot_config/systemd/user/`：当前用户单元；轮换相关模板包括 `ezwallpaper-rotate.{service,timer}` 与 `ezwallpaper-rotation.{service,timer}`，具体选择见对应集成文档。
+- `dotfiles/dot_config/systemd/user/`：当前用户单元；轮换相关模板仅包括 `ezwallpaper-rotate.{service,timer}`。
 - `dotfiles/dot_local/bin/`：当前壁纸相关入口包括 `executable_ezwallpaper-plan.py`、`executable_ezwallpaper-rotation-preflight.py`、`executable_ezwallpaper-sddm-rotate.py` 与 `symlink_ezwallpaper`。
-- `dotfiles/dot_config/ezwallpaper/rotation.json.tmpl` 与 `rotation-profile.json.tmpl`：当前 schema-v1 profile 模板；不要将早期的 pool/rotation 提案描述视为已实现的调度或保留策略。
+- `dotfiles/dot_config/ezwallpaper/rotation-profile.json.tmpl`：当前 schema-v1 profile 模板；不要将早期的 pool/rotation 提案描述视为已实现的调度或保留策略。
 - Issue #84：完整目标、上游证据、阶段验收清单及后续会话入口。

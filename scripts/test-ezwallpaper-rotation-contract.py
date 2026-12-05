@@ -13,9 +13,9 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PROFILE = ROOT / "dotfiles/dot_config/ezwallpaper/rotation.json.tmpl"
-SERVICE = ROOT / "dotfiles/dot_config/systemd/user/ezwallpaper-rotation.service"
-TIMER = ROOT / "dotfiles/dot_config/systemd/user/ezwallpaper-rotation.timer"
+PROFILE = ROOT / "dotfiles/dot_config/ezwallpaper/rotation-profile.json.tmpl"
+SERVICE = ROOT / "dotfiles/dot_config/systemd/user/ezwallpaper-rotate.service"
+TIMER = ROOT / "dotfiles/dot_config/systemd/user/ezwallpaper-rotate.timer"
 DOC = ROOT / "docs/niri-noctalia.md"
 
 
@@ -34,30 +34,27 @@ class RotationContractTests(unittest.TestCase):
         self.assertEqual(len(data["outputs"]), 2)
         by_name = {item["name"]: item for item in data["outputs"]}
         self.assertEqual(set(by_name), {"DP-1", "HDMI-A-1"})
-        self.assertEqual(by_name["DP-1"]["dir"], "/home/test/.local/share/wallpapers/landscape")
-        self.assertEqual(by_name["HDMI-A-1"]["dir"], "/home/test/.local/share/wallpapers/portrait")
+        self.assertEqual(by_name["DP-1"]["dir"], "/home/test/.local/share/wallpapers/ezwallpaper-mocha/landscape")
+        self.assertEqual(by_name["HDMI-A-1"]["dir"], "/home/test/.local/share/wallpapers/ezwallpaper-mocha/portrait")
         for item in by_name.values():
-            self.assertEqual(set(item), {"name", "dir", "recursive", "follow_symlinks"})
-            self.assertTrue(item["recursive"])
-            self.assertFalse(item["follow_symlinks"])
+            self.assertEqual(set(item), {"name", "dir", "recursive"})
+            self.assertFalse(item["recursive"])
             self.assertFalse("REPLACE_ME" in item["dir"])
 
     def test_service_uses_explicit_noctalia_and_no_renderer_management(self) -> None:
         unit = read_unit(SERVICE)
         self.assertEqual(unit["Service"]["Type"], "oneshot")
-        self.assertEqual(unit["Service"]["NoNewPrivileges"], "true")
         command = unit["Service"]["ExecStart"]
         self.assertEqual(
             command,
+            "/usr/bin/flock --nonblock --conflict-exit-code=75 %t/ezwallpaper-rotate.lock "
             "%h/.local/bin/ezwallpaper rotate next --profile "
-            "%h/.config/ezwallpaper/rotation.json "
-            "--rotation-backend noctalia --apply --json",
+            "%h/.config/ezwallpaper/rotation-profile.json --apply",
         )
         source = SERVICE.read_text(encoding="utf-8")
         for required in (
             "test -x %h/.local/bin/ezwallpaper",
-            "test -d %h/.local/share/wallpapers/landscape",
-            "test -d %h/.local/share/wallpapers/portrait",
+            "%h/.local/bin/ezwallpaper-rotation-preflight.py",
         ):
             self.assertIn(required, source)
         for forbidden in ("sudo", "pkill ", "swaybg -i", "mpvpaper ", "curl ", "wget "):
@@ -66,8 +63,8 @@ class RotationContractTests(unittest.TestCase):
     def test_timer_not_automatically_installed_or_enabled(self) -> None:
         unit = read_unit(TIMER)
         self.assertEqual(unit["Timer"]["OnCalendar"], "hourly")
-        self.assertEqual(unit["Timer"]["Persistent"], "true")
-        self.assertEqual(unit["Timer"]["Unit"], "ezwallpaper-rotation.service")
+        self.assertEqual(unit["Timer"]["Persistent"], "false")
+        self.assertEqual(unit["Timer"]["Unit"], "ezwallpaper-rotate.service")
         self.assertEqual(unit["Install"]["WantedBy"], "timers.target")
         paths = (
             ROOT / "dotfiles/dot_config/systemd/user/timers.target.wants",
@@ -75,6 +72,13 @@ class RotationContractTests(unittest.TestCase):
         )
         for path in paths:
             self.assertFalse(path.exists(), "do not pre-enable a user timer via chezmoi")
+
+    def test_removed_integration_artifacts_stay_absent(self) -> None:
+        systemd = ROOT / "dotfiles/dot_config/systemd/user"
+        ezwallpaper = ROOT / "dotfiles/dot_config/ezwallpaper"
+        self.assertFalse(any(systemd.rglob("ezwallpaper-rotation.service")))
+        self.assertFalse(any(systemd.rglob("ezwallpaper-rotation.timer")))
+        self.assertFalse(any(ezwallpaper.rglob("rotation.json*")))
 
     def test_docs_disclose_deployment_conflicts_and_missing_refill(self) -> None:
         doc = DOC.read_text(encoding="utf-8")
@@ -84,7 +88,6 @@ class RotationContractTests(unittest.TestCase):
             "beautify-scene-follow",
             "chezmoi diff",
             "Noctalia",
-            "systemctl --user enable --now ezwallpaper-rotation.timer",
             "not automatically",
             "two distinct",
         ):

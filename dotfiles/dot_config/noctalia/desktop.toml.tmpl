@@ -263,9 +263,9 @@ session_locked = ["noctalia msg plugin noctalia/mpvpaper:service all clear-all |
 session_unlocked = ["noctalia msg plugin noctalia/mpvpaper:service all reapply || true"]
 wallpaper_changed = ["logger -t noctalia-hooks \"wallpaper changed: $NOCTALIA_WALLPAPER_CONNECTOR $NOCTALIA_WALLPAPER_PATH\" || true"]
 theme_mode_changed = ["logger -t noctalia-hooks \"theme mode: $NOCTALIA_THEME_MODE\" || true"]
-logging_out = ["systemctl --user stop ezwallpaper-rotation.timer ezwallpaper-rotate.timer || true"]
-rebooting = ["systemctl --user stop ezwallpaper-rotation.timer ezwallpaper-rotate.timer || true"]
-shutting_down = ["systemctl --user stop ezwallpaper-rotation.timer ezwallpaper-rotate.timer || true"]
+logging_out = ["systemctl --user stop ezwallpaper-rotate.timer || true"]
+rebooting = ["systemctl --user stop ezwallpaper-rotate.timer || true"]
+shutting_down = ["systemctl --user stop ezwallpaper-rotate.timer || true"]
 
 [idle]
 behavior_order = ["lock", "screen-off"]
