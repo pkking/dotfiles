@@ -44,6 +44,7 @@ A `chezmoi`-managed dotfiles repository defining a Linux development environment
 │   └── .chezmoiexternal.toml.tmpl     # External tool auto-install definitions
 ├── .chezmoiroot                       # Root pointer for chezmoi
 ├── .chezmoi.yaml.tmpl                 # Chezmoi config template
+├── backup/                            # Encrypted GPG key backup (not applied by chezmoi)
 └── .chezmoignore                      # Ignore patterns
 ```
 
@@ -57,6 +58,7 @@ A `chezmoi`-managed dotfiles repository defining a Linux development environment
 | Add External Tools | `.chezmoiexternal.toml.tmpl` | Auto-download on apply |
 | AI Agent Config | `dotfiles/dot_pi/agent/`, `dotfiles/dot_gsd/agent/` | Encrypted auth + settings |
 | Bitwarden Tasks | `dotfiles/dot_config/mise.toml` | `[tasks.cc]`, `[tasks.oc]`, `[tasks.pi]`, etc. |
+| GPG Key Backup | `backup/gnupg/` | age-encrypted private key; restore steps in `backup/gnupg/README.md` |
 
 ## CONVENTIONS
 - **Chezmoi**: Never apply automatically without explicit request. Always verify with `chezmoi diff`.
