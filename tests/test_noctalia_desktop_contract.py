@@ -45,8 +45,8 @@ class NoctaliaDesktopContractTests(unittest.TestCase):
         asset_guidance = (ROOT / "docs/mocha-wallpaper-assets.md").read_text(
             encoding="utf-8"
         )
-        self.assertIn("must\nremain disabled", asset_guidance)
-        self.assertIn("at most one", asset_guidance)
+        self.assertIn("Native Noctalia wallpaper automation stays disabled", asset_guidance)
+        self.assertIn("sole opt-in ezwallpaper", asset_guidance)
         self.assertNotIn("users may explicitly\nset its managed `enabled` flag to true", asset_guidance)
         transitions = ["fade", "wipe", "disc", "stripes", "zoom", "honeycomb"]
         self.assertEqual(self.config["wallpaper"]["transition"], transitions)

@@ -1,14 +1,14 @@
 # Optional hourly wallpaper pool refill
 
 `wallpaper-hourly-refill.timer` is an **opt-in acquisition timer**. It is not
-an image renderer or rotation scheduler. The merged `ezwallpaper-rotation`
+an image renderer or rotation scheduler. The `ezwallpaper-rotate`
 integration remains the only opt-in renderer/scheduler; this refill neither
 invokes Noctalia/ezwallpaper nor writes their configuration or state. No unit is
 enabled by these source files.
 
 The job fetches one Bing UHD JPEG over HTTPS and adds it to
 `~/.local/share/wallpapers/landscape/hourly-refill/`. This is a dedicated child
-of the recursive landscape pool in `~/.config/ezwallpaper/rotation.json`, so
+of the recursive landscape pool in `~/.config/ezwallpaper/rotation-profile.json`, so
 these pictures are eligible for the existing profile without changing it.
 Only landscape is populated; existing portrait content is untouched. It does
 not use, prune, or change the separate `ezwallpaper-mocha` non-recursive pool.

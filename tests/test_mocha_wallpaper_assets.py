@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "dotfiles/dot_local/share/wallpapers/ezwallpaper-mocha"
 TEMPLATE = ROOT / "dotfiles/dot_config/noctalia/desktop.toml.tmpl"
 DOC = ROOT / "docs/mocha-wallpaper-assets.md"
-B_PROFILE = ROOT / "dotfiles/dot_config/ezwallpaper/rotation.json.tmpl"
+B_PROFILE = ROOT / "dotfiles/dot_config/ezwallpaper/rotation-profile.json.tmpl"
 B_PREFLIGHT = ROOT / "dotfiles/dot_local/bin/executable_ezwallpaper-rotation-preflight.py"
 EXPECTED = {
     "landscape/mocha-flat-landscape.png": (3840, 2160),
@@ -112,8 +112,8 @@ class MochaWallpaperContractTests(unittest.TestCase):
         profile = B_PROFILE.read_text(encoding="utf-8")
         preflight = B_PREFLIGHT.read_text(encoding="utf-8")
         for path in (
-            ".local/share/wallpapers/landscape",
-            ".local/share/wallpapers/portrait",
+            ".local/share/wallpapers/ezwallpaper-mocha/landscape",
+            ".local/share/wallpapers/ezwallpaper-mocha/portrait",
         ):
             self.assertIn(path, profile)
         for path in (
@@ -121,24 +121,13 @@ class MochaWallpaperContractTests(unittest.TestCase):
             ".local/share/wallpapers/ezwallpaper-mocha/portrait",
         ):
             self.assertIn(path, preflight)
-        self.assertIn("~/.local/share/wallpapers/{landscape,portrait}", doc)
-        self.assertIn(
-            "~/.local/share/wallpapers/ezwallpaper-mocha/{landscape,portrait}",
-            doc,
-        )
-        self.assertIn("hard-coded", doc)
-        self.assertIn(
-            "does not make the guard support arbitrary pool paths",
-            doc,
-        )
         for phrase in (
             "remain static",
-            "native Noctalia wallpaper automation must\nremain disabled",
+            "sole opt-in ezwallpaper",
+            "whether the scheduler is selected or not.",
             "ezwallpaper-rotation-b.md",
             "private/local",
             "ezwallpaper-rotation",
-            "wallpapers/{landscape,portrait}",
-            "at most one",
             "cannot prove",
         ):
             self.assertIn(phrase, doc)

@@ -21,26 +21,20 @@ recorded successful dry-run evidence.
 
 ## Scope and source/deployment distinction
 
-This change adds a separate profile, preflight, service, and timer; it does not
-enable units or run `chezmoi apply`. The repository already contains the
-separately staged `ezwallpaper-rotation.{service,timer}` and
-`ezwallpaper/rotation.json` integration. Do not enable both integrations:
-B's preflight refuses the other integration when active or enabled. Reviewers
-should treat B as a guarded alternative, not as another concurrent rotation
-source. The managed Noctalia desktop template declares built-in wallpaper automation
-disabled. B is an alternative opt-in ezwallpaper scheduler, not a concurrent
-source: explicitly choose at most one of B's `ezwallpaper-rotate.{service,timer}`
-or #91's `ezwallpaper-rotation.{service,timer}` pair, and keep native Noctalia
-automation disabled. Any GUI override must also remain disabled before B can
-be deployed under separate approval.
+This change adds the profile, preflight, service, and timer; it does not
+enable units or run `chezmoi apply`. This is the repository's sole opt-in
+ezwallpaper rotation scheduler. The alternative integration was evaluated and
+removed; recover its history from commit `661df58` and its branch history. The
+managed Noctalia desktop template declares built-in wallpaper automation
+disabled. Any GUI override must also remain disabled before B can be deployed
+under separate approval.
 
 The current machine has the B runtime files and B timer enabled, with the old
 daily service persistently masked and its timer stopped; this is a deployment
 observation, not a claim that this source branch has been applied or that all
 machines are in that state. The live Noctalia automation setting is disabled, consistent with the
-checked-in template. No scheduler is enabled by this source-only change; a
-deployment must explicitly choose at most one of the two guarded ezwallpaper
-unit pairs. The working image pools are
+checked-in template. No scheduler is enabled by this source-only change; deployment must explicitly
+opt in to this scheduler. The working image pools are
 local runtime assets and are not part of this change. In particular, the
 `ezwallpaper-mocha` pools are not supplied here: prepare and validate real
 landscape and portrait images separately before deployment. No user image
@@ -71,9 +65,8 @@ The preflight requires all of the following before every apply:
   state cannot be proven by this check.
 - The graphical session variables `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`, and
   `DBUS_SESSION_BUS_ADDRESS` are present.
-- Existing daily/hourly wallpaper and scene-follow units, as well as the
-  separately staged `ezwallpaper-rotation` pair, are inactive and disabled or
-  not found. One narrow exception permits `wallpaper-daily.service` only when
+- Existing daily/hourly wallpaper and scene-follow units are inactive and
+disabled or not found. One narrow exception permits `wallpaper-daily.service` only when
   persistently masked, with no queued job and inactive/dead or failed/failed;
   the paired daily timer must independently be loaded, inactive, and disabled.
   Runtime masks, unknown/ambiguous systemd responses, and missing or
