@@ -1,0 +1,10 @@
+[Unit]
+Description=Wallhaven wallpaper acquisition every six hours
+
+[Timer]
+OnCalendar=*-*-* 00/6:20
+Persistent=true
+Unit=ezwallpaper-acquire-wallhaven.service
+
+[Install]
+WantedBy=timers.target

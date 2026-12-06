@@ -10,18 +10,19 @@ reviewing the local setup and token availability.
 | Timer | Schedule | Fetch | Destination |
 | --- | --- | --- | --- |
 | `ezwallpaper-acquire-bing.timer` | Daily at 09:00, randomized by up to 5 minutes; persistent | Bing, one image | `~/.local/share/wallpapers/ezwallpaper-mocha/landscape` |
-| `ezwallpaper-acquire-wallhaven-landscape.timer` | Every 6 hours at minute 20 | Wallhaven `nature`, landscape, 12 images | `~/.local/share/wallpapers/ezwallpaper-mocha/landscape` |
-| `ezwallpaper-acquire-wallhaven-portrait.timer` | Every 6 hours at minute 40 | Wallhaven portrait, 12 images | `~/.local/share/wallpapers/ezwallpaper-mocha/portrait` |
-| `ezwallpaper-acquire-pexel.timer` | Every 12 hours at minute 50 | Pexels landscape, 8 images | `~/.local/share/wallpapers/ezwallpaper-mocha/landscape` |
+| `ezwallpaper-acquire-wallhaven.timer` | Every 6 hours at minute 20 | Wallhaven `nature` landscape, then portrait; 12 images each | Both `~/.local/share/wallpapers/ezwallpaper-mocha/landscape` and `~/.local/share/wallpapers/ezwallpaper-mocha/portrait` |
+| `ezwallpaper-acquire-pexel.timer` | Every 12 hours at minute 50; disabled | Pexels landscape, 8 images | `~/.local/share/wallpapers/ezwallpaper-mocha/landscape` |
 
-The two Wallhaven timers are intentionally separate: the active rotation has
-distinct landscape and portrait pools, so each orientation has its own fetch
-cadence and destination. Landscape is shared by all three landscape sources,
-which lets newly acquired images join the live rotation without changing its
-policy. Both pools are non-recursive in the active rotation profile. The
-portrait job omits an explicit query and uses the upstream Wallhaven default.
-All provider schedules run independently; the acquisition lock serializes
-concurrent jobs.
+The Wallhaven orientations share one service because their persistent timers
+could both catch up at once after suspend or reboot; the wrapper's single global
+lock then rejected one job, skipping a pool's cycle. The single oneshot runs both
+orientations sequentially, removing that contention by construction, while the
+wrapper's global lock remains unchanged. Landscape is shared by all three
+landscape sources, which lets newly acquired images join the live rotation
+without changing its policy. Both pools are non-recursive in the active rotation
+profile. The portrait job omits an explicit query and uses the upstream
+Wallhaven default. Other provider schedules run independently; the acquisition
+lock serializes concurrent jobs.
 
 Pexels ships disabled like the other timers, and its service additionally has
 an `ExecCondition` so it skips cleanly if `~/.config/ezwallpaper/pexels.token`

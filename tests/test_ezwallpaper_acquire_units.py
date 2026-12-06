@@ -72,8 +72,10 @@ class AcquisitionUnitTests(unittest.TestCase):
         for service in services:
             lines = service.read_text().splitlines()
             exec_start = [line for line in lines if line.startswith("ExecStart=")]
-            self.assertEqual(len(exec_start), 1, service.name)
-            self.assertIn("%h/.local/bin/ezwallpaper-acquire.py", exec_start[0], service.name)
+            self.assertTrue(exec_start, service.name)
+            for line in exec_start:
+                with self.subTest(service=service.name, exec_start=line):
+                    self.assertIn("%h/.local/bin/ezwallpaper-acquire.py", line, service.name)
             for line in lines:
                 if line.startswith(("ExecStart=", "ExecStartPre=")):
                     self.assertNotIn("executable_", line, f"{service.name}: {line}")
@@ -81,24 +83,27 @@ class AcquisitionUnitTests(unittest.TestCase):
     def test_multi_image_acquire_units_set_positive_retention_limits(self):
         for service in sorted(UNIT_DIR.glob("ezwallpaper-acquire*.service")):
             lines = service.read_text().splitlines()
-            exec_start = next(line.partition("=")[2] for line in lines
-                              if line.startswith("ExecStart="))
-            count_match = re.search(r"(?:^|\s)--count\s+(\d+)(?:\s|$)", exec_start)
-            self.assertIsNotNone(count_match, service.name)
-            if int(count_match.group(1)) <= 1:
-                continue
-            for flag in ("--keep", "--max-bytes"):
-                match = re.search(rf"(?:^|\s){re.escape(flag)}\s+(\d+)(?:\s|$)",
-                                  exec_start)
-                self.assertIsNotNone(match, f"{service.name}: missing {flag}")
-                self.assertGreater(int(match.group(1)), 0,
-                                   f"{service.name}: {flag} must be positive")
+            exec_starts = [line.partition("=")[2] for line in lines
+                           if line.startswith("ExecStart=")]
+            for exec_start in exec_starts:
+                count_match = re.search(r"(?:^|\s)--count\s+(\d+)(?:\s|$)", exec_start)
+                self.assertIsNotNone(count_match, service.name)
+                if int(count_match.group(1)) <= 1:
+                    continue
+                for flag in ("--keep", "--max-bytes"):
+                    match = re.search(rf"(?:^|\s){re.escape(flag)}\s+(\d+)(?:\s|$)",
+                                      exec_start)
+                    self.assertIsNotNone(match, f"{service.name}: missing {flag}")
+                    self.assertGreater(int(match.group(1)), 0,
+                                       f"{service.name}: {flag} must be positive")
 
     def test_bing_unit_does_not_prune_pool(self):
         service = UNIT_DIR / "ezwallpaper-acquire-bing.service"
-        exec_start = next(line.partition("=")[2] for line in service.read_text().splitlines()
-                          if line.startswith("ExecStart="))
-        self.assertNotRegex(exec_start, r"(?:^|\s)--(?:keep|max-bytes)(?:\s|$)")
+        exec_starts = [line.partition("=")[2] for line in service.read_text().splitlines()
+                       if line.startswith("ExecStart=")]
+        self.assertTrue(exec_starts)
+        for exec_start in exec_starts:
+            self.assertNotRegex(exec_start, r"(?:^|\s)--(?:keep|max-bytes)(?:\s|$)")
 
     def test_read_only_home_units_declare_state_directory(self):
         for service in sorted(UNIT_DIR.glob("ezwallpaper-acquire*.service")):
@@ -114,6 +119,21 @@ class AcquisitionUnitTests(unittest.TestCase):
                              service.name)
             self.assertIn("%h/.local/share/wallpapers/ezwallpaper-mocha/", read_write_paths,
                           service.name)
+            if service.name == "ezwallpaper-acquire-wallhaven.service":
+                self.assertIn("%h/.local/share/wallpapers/ezwallpaper-mocha/landscape",
+                              read_write_paths)
+                self.assertIn("%h/.local/share/wallpapers/ezwallpaper-mocha/portrait",
+                              read_write_paths)
+
+    def test_removed_wallhaven_orientation_units_stay_absent(self):
+        for name in (
+            "ezwallpaper-acquire-wallhaven-landscape.service",
+            "ezwallpaper-acquire-wallhaven-landscape.timer",
+            "ezwallpaper-acquire-wallhaven-portrait.service",
+            "ezwallpaper-acquire-wallhaven-portrait.timer",
+        ):
+            with self.subTest(name=name):
+                self.assertFalse((UNIT_DIR / name).exists())
 
 
 if __name__ == "__main__":
