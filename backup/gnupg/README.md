@@ -19,7 +19,7 @@ Nothing under `backup/` is applied by `chezmoi apply`: `.chezmoiroot` points to 
 
 GnuPG exports secret keys without passphrase protection. The passphrase layer on the archive is therefore the only passphrase protection of the backup: if the backup passphrase is lost, the backup cannot be restored. The archive is encrypted to the age recipients configured in `dotfiles/dot_config/chezmoi/chezmoi.yaml.tmpl` at creation time; if any recipient identity is rotated, re-encrypt the backup using the creation command shape (`tar ... | gpg --symmetric ... | age -r ...`) before discarding the old identity.
 
-There are two encryption layers: age protects a 1591-byte GnuPG-encrypted tar archive. GnuPG uses AES256 with iterated-and-salted SHA512 S2K and MDC. The restore procedure has two protected layers: GnuPG symmetric encryption of the archive and passphrase protection of the imported secret key. This backup currently uses the same passphrase value for both, so expect one value to be accepted at both Steps 2 and 3, while treating the layers as separate and independently rotatable.
+The archive has two encryption layers: age protects the 1591-byte archive, and inside it GnuPG symmetrically encrypts a tar containing `private.asc` and `revocation.rev` with AES256, iterated-and-salted SHA512 S2K, and MDC. The secret key in `private.asc` is itself passphrase-protected (iter+salt S2K, `[v4 protected]`); this backup uses the same passphrase value for the GnuPG layer and key protection, so expect one value to be accepted at both Steps 2 and 3, though those protections can be rotated independently. The age layer's protection is independent of that passphrase.
 
 ## Prerequisites
 
