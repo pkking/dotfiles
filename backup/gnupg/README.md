@@ -24,7 +24,8 @@ There are two encryption layers: age protects a 1591-byte GnuPG-encrypted tar ar
 ## Prerequisites
 
 - GnuPG 2.4 and `age` installed.
-- A real interactive terminal and an installed, working pinentry program. Do not run the interactive steps from an agent shell, script, CI, or SSH session without a TTY.
+- A real interactive terminal and an installed, working pinentry program. Check for one with `command -v pinentry pinentry-curses pinentry-gnome3 pinentry-qt pinentry-tty`; if none is present (as can happen with minimal images installed using `apt-get install --no-install-recommends gnupg`), install a pinentry implementation for the environment. Do not run the interactive steps from an agent shell, script, CI, or SSH session without a TTY.
+- A container or throwaway environment can be used to rehearse the procedure: mount the backup file read-only. Step 0/1 and the failure modes are non-destructive.
 - In the same terminal, set GnuPG's TTY:
 
   ```bash
@@ -102,6 +103,14 @@ tar -xf "$restore_dir/k.tar" -C "$restore_dir"
 gpg --import "$restore_dir/private.asc"
 ```
 
+There are **two distinct passphrases** in this procedure: the **backup passphrase** from Step 2 decrypts the GnuPG-encrypted archive, while the **GPG key's own passphrase** is required to import its protected secret key. In a real TTY, pinentry prompts for the key's passphrase during import. In a headless environment, retry with loopback pinentry and a file containing the key's own passphrase:
+
+```bash
+gpg --batch --pinentry-mode loopback --passphrase-file <file> --import "$restore_dir/private.asc"
+```
+
+Do not treat the import counters or exit status as proof of success: without the key passphrase, GnuPG may exit 0 and report `imported: 1` and `secret keys read: 1` even though the secret key was not imported. Only `gpg --list-secret-keys` showing the `sec`/`ssb` entries verifies success (Step 4). A container or throwaway environment without a TTY can be useful for rehearsing this failure mode; mount the backup read-only.
+
 **Do not** pass `k.tar` to `gpg --import`; the tar is an archive, not OpenPGP key data. **Do not** import `revocation.rev` during a normal restore: importing it revokes the key immediately.
 
 ### Step 4 — verify the import and passphrase protection
@@ -116,7 +125,7 @@ Confirm the fingerprint has both a `sec` primary key and an `ssb` encryption sub
 gpg --list-packets "$restore_dir/private.asc"
 ```
 
-The secret-key packet listing should show `iter+salt S2K` and `[v4 protected]`. As an optional additional check, an empty-passphrase loopback signing attempt should fail with `signing failed: No passphrase given`; that is the expected result for a protected key.
+The secret-key packet listing should show `iter+salt S2K` and `[v4 protected]`. As an optional additional check, an empty-passphrase loopback signing attempt should fail with `signing failed: No passphrase given` when the primary key has signing capability. This is the expected result for this backup's ed25519 `[SCA]` primary key. A certification-only primary key instead may report `signing failed: Unusable secret key`; that variant is not itself a problem.
 
 Optionally mark the key ultimately trusted on this machine:
 
@@ -143,7 +152,8 @@ Do not leave plaintext secret material under `/tmp` (or elsewhere in the tempora
 | --- | --- | --- |
 | `gpg: decryption failed: Bad session key` during `gpg --list-packets` in Step 1 / Verify-the-backup | Expected and harmless: the backup passphrase was declined or unavailable while inspecting the packets. | No action is needed; `file` is the definitive check for the encrypted GnuPG layer. |
 | `gpg: decryption failed: Bad session key` in Step 2 after entering the passphrase | A pinentry/TTY problem (see the `problem with the agent` row), or a genuinely wrong backup passphrase. | Use a real terminal, install/enable pinentry, run `export GPG_TTY=$(tty)`, then retry Step 2; verify the backup passphrase if the problem persists. |
-| `gpg: AES256.CFB encrypted data`<br>`gpg: problem with the agent: Timeout`<br>`gpg: decryption failed: Bad session key` | A TTY/pinentry failure can be misreported as a wrong backup passphrase. Common in an agent shell, script, CI, SSH without a TTY, or with `GPG_TTY` unset. | Use a real terminal, install/enable pinentry, run `export GPG_TTY=$(tty)`, then retry Step 2. |
+| `gpg: AES256.CFB encrypted data`<br>`gpg: problem with the agent: Timeout`<br>`gpg: problem with the agent: Inappropriate ioctl for device`<br>`gpg: decryption failed: Bad session key` | A TTY/pinentry failure can be misreported as a wrong backup passphrase. Common in an agent shell, script, CI, SSH without a TTY, or with `GPG_TTY` unset; a minimal image may also have no pinentry binary. | Use a real terminal, install/enable pinentry, run `export GPG_TTY=$(tty)`, then retry Step 2. |
+| `gpg: error sending to agent: Inappropriate ioctl for device`<br>`gpg: error reading 'private.asc': Inappropriate ioctl for device`<br>`gpg: import from 'private.asc' failed: Inappropriate ioctl for device` | The GPG key's own passphrase was unavailable during import. This can also appear as `No passphrase given` or `Bad passphrase`. GnuPG may still exit 0 and print `imported: 1` / `secret keys read: 1`, while importing no secret key. | Retry Step 3 in a real TTY and answer the key-passphrase prompt, or use the loopback `--passphrase-file` command there. Verify with `gpg --list-secret-keys` showing `sec`/`ssb`; do not rely on counters or exit status. |
 | `gpg: no valid OpenPGP data found.` | The tar archive was passed directly to `gpg --import`. | Extract the tar first and import only `private.asc` as in Step 3. |
 | `no identity matched any of the recipients` | The age identity on this machine does not match any recipient stanza in the backup. This is not a GPG backup-passphrase error. | Check the identity and recipient coverage in Step 0 and [Coverage](#coverage). |
 
@@ -155,7 +165,13 @@ For scripted or agent use, GnuPG can read the backup passphrase via loopback pin
 gpg --batch --pinentry-mode loopback --passphrase-file <(pass show path/to/backup-passphrase) --output "$restore_dir/k.tar" --decrypt "$restore_dir/backup.gpg"
 ```
 
-Alternatively, use `--passphrase-fd 0` and provide the passphrase on standard input. These methods expose the passphrase through a process argument/environment or stdin and are for trusted hosts only. Prefer the interactive TTY procedure above where possible.
+For the Step 3 import in a headless environment, provide the **GPG key's own passphrase**, not the backup passphrase:
+
+```bash
+gpg --batch --pinentry-mode loopback --passphrase-file <file-containing-key-passphrase> --import "$restore_dir/private.asc"
+```
+
+Alternatively, use `--passphrase-fd 0` and provide the relevant passphrase on standard input. These methods expose the passphrase through a process argument/environment or stdin and are for trusted hosts only. Prefer the interactive TTY procedure above where possible.
 
 ## Verify the backup
 
@@ -176,6 +192,6 @@ The chezmoi configuration lists three age recipients—`debian-13@lcr-u7-3`, `po
 age -d -i ~/.config/chezmoi/key.txt -o /dev/null backup/gnupg/private-key-CDD9DD021DDB5943C333C9A779C5D7E0098E23F2.tar.gpg.age
 ```
 
-If a machine fails with `no identity matched any of the recipients`, re-encrypt the age layer for all intended recipients from the already-decrypted GnuPG-encrypted tar (`backup.gpg` in the restore procedure), keeping the same GnuPG passphrase-protected layer. Do not change the GnuPG passphrase layer as part of fixing age recipient coverage.
+If a machine fails with `no identity matched any of the recipients`, re-encrypt the age layer for all intended recipients from the already-decrypted GnuPG-encrypted tar (`backup.gpg` in the restore procedure), keeping the same GnuPG passphrase-protected layer. Do not change the GnuPG passphrase layer as part of fixing age recipient coverage. When refreshing the backup from an agent-held protected key, validate the secret-key export before archiving: `gpg --export-secret-keys <FPR>` can emit a small stub (observed at 591 bytes, versus about 845–882 bytes for a genuine export) without prompting for a passphrase. Use `gpg --list-packets` to confirm the export contains `iter+salt S2K` / `[v4 protected]` packets; a suspiciously small output is a stub, not a validated secret-key backup.
 
 Keep `revocation.rev` with the backup, but use it only when intentionally revoking this key. A revocation certificate should ideally also be stored somewhere outside this repository.
