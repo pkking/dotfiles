@@ -8,27 +8,40 @@ Nothing under `backup/` is applied by `chezmoi apply`: `.chezmoiroot` points to 
 
 | File | Contents | Protection |
 | --- | --- | --- |
-| `public-key-<FPR>.asc` | Public key | None needed |
-| `private-key-<FPR>.tar.gpg.age` | Tar archive with `private.asc` (secret key export) and `revocation.rev` (revocation certificate) | Passphrase (GnuPG AES256 symmetric encryption), then age with the recipients from the chezmoi config |
+| `public-key-CDD9DD021DDB5943C333C9A779C5D7E0098E23F2.asc` | Public key | None needed |
+| `private-key-CDD9DD021DDB5943C333C9A779C5D7E0098E23F2.tar.gpg.age` | Tar archive containing `private.asc` and `revocation.rev` | GnuPG AES256 symmetric encryption, then ASCII-armored age encryption |
 
 - Fingerprint: `CDD9DD021DDB5943C333C9A779C5D7E0098E23F2`
+- Short key ID: `79C5D7E0098E23F2`
 - User ID: `lichaoran <pkwarcraft@gmail.com>`
+- Key: ed25519 `[SCA]` primary, with cv25519 `[E]` encryption subkey `CAC3406B22252E74`
 - Created 2026-12-05, expires 2028-12-04
 
 GnuPG exports secret keys without passphrase protection. The passphrase layer on the archive is therefore the only passphrase protection of the backup: if the backup passphrase is lost, the backup cannot be restored. The archive is encrypted to the age recipients configured in `dotfiles/dot_config/chezmoi/chezmoi.yaml.tmpl` at creation time; if any recipient identity is rotated, re-encrypt the backup using the creation command shape (`tar ... | gpg --symmetric ... | age -r ...`) before discarding the old identity.
 
+There are two encryption layers: age protects a 1591-byte GnuPG-encrypted tar archive. GnuPG uses AES256 with iterated-and-salted SHA512 S2K and MDC. The backup passphrase is separate from the restored GPG key's own passphrase.
+
+## Prerequisites
+
+- GnuPG 2.4 and `age` installed.
+- A real interactive terminal and an installed, working pinentry program. Do not run the interactive steps from an agent shell, script, CI, or SSH session without a TTY.
+- In the same terminal, set GnuPG's TTY:
+
+  ```bash
+  export GPG_TTY=$(tty)
+  ```
+
+- The machine's age identity at `~/.config/chezmoi/key.txt`.
+- The backup passphrase (not the GPG key's own passphrase).
+
 ## Restore on a new machine
 
-Requirements: the machine's chezmoi age identity (`~/.config/chezmoi/key.txt`) and the backup passphrase.
+Run each step separately and check its result before continuing. These commands assume the repository is the current directory.
+
+### Step 0 — check the age identity
 
 ```bash
-cd ~/.local/share/chezmoi
-mkdir -m 700 /tmp/gnupg-restore
-chezmoi decrypt backup/gnupg/private-key-<FPR>.tar.gpg.age | gpg --decrypt | tar -x -C /tmp/gnupg-restore
-gpg --import /tmp/gnupg-restore/private.asc
-gpg --list-secret-keys CDD9DD021DDB5943C333C9A779C5D7E0098E23F2
-shred -u /tmp/gnupg-restore/private.asc
-rm -rf /tmp/gnupg-restore
+age -d -i ~/.config/chezmoi/key.txt -o /dev/null backup/gnupg/private-key-CDD9DD021DDB5943C333C9A779C5D7E0098E23F2.tar.gpg.age
 ```
 
 On tmpfs and copy-on-write filesystems, `shred` cannot guarantee physical overwrite; deleting the entire mode-700 temporary directory with `rm -rf` is the effective cleanup step.
@@ -42,11 +55,120 @@ sed 's/^://' revocation.rev | gpg --import
 ```
 
 Importing and publishing a revocation certificate is irreversible: once published, the key becomes unusable for signing and encryption. If the secret key is still available, it is better to generate a fresh revocation certificate with an explicit reason. The regression test in `scripts/test-gpg-backup-restore.sh` checks this colon-handling pipeline.
+Enter the age identity passphrase if requested. Success is exit status 0. This checks only the age layer; it does not check the backup passphrase. If age reports `no identity matched any of the recipients`, this machine's identity is not among the recipients in this backup; see [Coverage](#coverage).
+
+### Step 1 — decrypt only the age layer
+
+Create a private working directory. Keep the same shell for the following steps so `$restore_dir` remains set.
+
+```bash
+restore_dir=$(mktemp -d)
+chmod 700 "$restore_dir"
+age -d -i ~/.config/chezmoi/key.txt -o "$restore_dir/backup.gpg" backup/gnupg/private-key-CDD9DD021DDB5943C333C9A779C5D7E0098E23F2.tar.gpg.age
+```
+
+Verify that the result is a GnuPG-encrypted packet, not an extracted archive:
+
+```bash
+file "$restore_dir/backup.gpg"
+gpg --list-packets "$restore_dir/backup.gpg"
+```
+
+The packet listing should identify `symkey enc packet` / `symmetric key encrypted data` and AES256. The file is the GnuPG-encrypted tar; do not import it as a key.
+
+### Step 2 — decrypt the GnuPG symmetric layer
+
+```bash
+gpg --output "$restore_dir/k.tar" --decrypt "$restore_dir/backup.gpg"
+```
+
+Enter the **backup passphrase** at the pinentry prompt. Verify the archive contents before extracting:
+
+```bash
+tar -tvf "$restore_dir/k.tar"
+```
+
+It must list exactly `private.asc` and `revocation.rev`.
+
+### Step 3 — extract and import the private key
+
+```bash
+tar -xf "$restore_dir/k.tar" -C "$restore_dir"
+gpg --import "$restore_dir/private.asc"
+```
+
+**Do not** pass `k.tar` to `gpg --import`; the tar is an archive, not OpenPGP key data. **Do not** import `revocation.rev` during a normal restore: importing it revokes the key immediately.
+
+### Step 4 — verify the import and passphrase protection
+
+```bash
+gpg --list-secret-keys CDD9DD021DDB5943C333C9A779C5D7E0098E23F2
+```
+
+Confirm the fingerprint has both a `sec` primary key and an `ssb` encryption subkey. Verify the secret-key export is passphrase-protected:
+
+```bash
+gpg --list-packets "$restore_dir/private.asc"
+```
+
+The secret-key packet listing should show `iter+salt S2K` and `[v4 protected]`. As an optional additional check, an empty-passphrase loopback signing attempt should fail with `signing failed: No passphrase given`; that is the expected result for a protected key.
+
+Optionally mark the key ultimately trusted on this machine:
+
+```bash
+printf '%s\n' 'CDD9DD021DDB5943C333C9A779C5D7E0098E23F2:6:' | gpg --import-ownertrust
+```
+
+### Step 5 — remove temporary plaintext
+
+After verifying the import, remove the extracted secret material and plaintext archive, then the temporary directory:
+
+```bash
+shred -u "$restore_dir/private.asc" "$restore_dir/revocation.rev" "$restore_dir/k.tar"
+rm -f "$restore_dir/backup.gpg"
+rmdir "$restore_dir"
+unset restore_dir
+```
+
+Do not leave plaintext secret material under `/tmp` (or elsewhere in the temporary restore directory). `backup.gpg` is GnuPG-encrypted, but is removed as well.
+
+## Troubleshooting
+
+| Error | Cause | Fix |
+| --- | --- | --- |
+| `gpg: AES256.CFB encrypted data`<br>`gpg: problem with the agent: Timeout`<br>`gpg: decryption failed: Bad session key` | A TTY/pinentry failure can be misreported as a wrong backup passphrase. Common in an agent shell, script, CI, SSH without a TTY, or with `GPG_TTY` unset. | Use a real terminal, install/enable pinentry, run `export GPG_TTY=$(tty)`, then retry Step 2. |
+| `gpg: no valid OpenPGP data found.` | The tar archive was passed directly to `gpg --import`. | Extract the tar first and import only `private.asc` as in Step 3. |
+| `no identity matched any of the recipients` | The age identity on this machine does not match any recipient stanza in the backup. This is not a GPG backup-passphrase error. | Check the identity and recipient coverage in Step 0 and [Coverage](#coverage). |
+
+### Non-interactive use (trusted hosts only)
+
+For scripted or agent use, GnuPG can read the backup passphrase via loopback pinentry, for example:
+
+```bash
+gpg --batch --pinentry-mode loopback --passphrase-file <(pass show path/to/backup-passphrase) --output "$restore_dir/k.tar" --decrypt "$restore_dir/backup.gpg"
+```
+
+Alternatively, use `--passphrase-fd 0` and provide the passphrase on standard input. These methods expose the passphrase through a process argument/environment or stdin and are for trusted hosts only. Prefer the interactive TTY procedure above where possible.
 
 ## Verify the backup
 
+This non-destructive check writes the decrypted GnuPG layer only to `/dev/null`:
+
 ```bash
-chezmoi decrypt backup/gnupg/private-key-<FPR>.tar.gpg.age | gpg --decrypt >/dev/null
+age -d -i ~/.config/chezmoi/key.txt backup/gnupg/private-key-CDD9DD021DDB5943C333C9A779C5D7E0098E23F2.tar.gpg.age | gpg --decrypt >/dev/null
 ```
 
-This asks for the backup passphrase. It succeeds when the age identity of the machine and the backup passphrase both still work. The encrypted archive contents (`private.asc` and `revocation.rev`) cannot be listed or verified without the GPG passphrase: age-layer decryption and opening the GPG layer are separate checks, and only the latter proves the tar contents are intact.
+This asks for the backup passphrase. It succeeds when the age identity of the machine and the backup passphrase both still work. The encrypted archive contents (`private.asc` and `revocation.rev`) cannot be listed or verified without the GPG passphrase: age-layer decryption and opening the GPG layer are separate checks, and only the latter proves the tar contents are intact. It does not import or validate the key; run it in a real TTY with pinentry available.
+It proves only that this age identity can decrypt the age layer and that the supplied backup passphrase can decrypt the GnuPG layer. It does not import or validate the key. Run it in a real TTY with pinentry available.
+
+## Coverage
+
+The chezmoi configuration lists three age recipients—`debian-13@lcr-u7-3`, `popos home`, and `hk devel`—but this backup contains only two age recipient stanzas. Therefore, at most two of the three machines can decrypt this backup; verify each machine individually with:
+
+```bash
+age -d -i ~/.config/chezmoi/key.txt -o /dev/null backup/gnupg/private-key-CDD9DD021DDB5943C333C9A779C5D7E0098E23F2.tar.gpg.age
+```
+
+If a machine fails with `no identity matched any of the recipients`, re-encrypt the age layer for all intended recipients from the already-decrypted GnuPG-encrypted tar (`backup.gpg` in the restore procedure), keeping the same GnuPG passphrase-protected layer. Do not change the GnuPG passphrase layer as part of fixing age recipient coverage.
+
+Keep `revocation.rev` with the backup, but use it only when intentionally revoking this key. A revocation certificate should ideally also be stored somewhere outside this repository.

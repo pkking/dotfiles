@@ -30,13 +30,14 @@
 ### Dotfile management: [chezmoi](https://www.chezmoi.io/)
 - [x] External tools auto-installed: mise, oh-my-zsh, monaspace fonts, skillshare, lazyssh, yazi, zellij
 - [x] Alacritty desktop entry: local chezmoi template using the stable mise shim, independent of the compositor's PATH
-- [x] Encryption: age-encrypted files for personal tokens
+- [x] Encryption: age-encrypted files for personal tokens. The `backup/` directory is outside the chezmoi source root (`.chezmoiroot` = `dotfiles/`) and is never applied by `chezmoi apply`.
 
 ### Other
 - [x] Agent configs: GSD (`~/.gsd`), Pi (`~/.pi`)
 - [x] Rust: Cargo config (`~/.cargo`)
 - [x] X11: `~/.Xresources`, `~/.xinitrc`, `~/.xprofile`
 - [x] SSH & OpenClaw (private dirs)
+- [x] [GPG key backup and restore guide](backup/gnupg/README.md)
 
 ### Niri / Noctalia notes
 
@@ -93,6 +94,8 @@ mkdir -p ~/.config/chezmoi
 nano ~/.config/chezmoi/key.txt
 chmod 600 ~/.config/chezmoi/key.txt
 ```
+
+- Restore the GPG key used for the Debian Developer application using the [GPG key backup guide](backup/gnupg/README.md).
 
 - place chezmoi age key config in `~/.config/chezmoi/chezmoi.toml`
 
