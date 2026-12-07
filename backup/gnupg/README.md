@@ -19,7 +19,7 @@ Nothing under `backup/` is applied by `chezmoi apply`: `.chezmoiroot` points to 
 
 GnuPG exports secret keys without passphrase protection. The passphrase layer on the archive is therefore the only passphrase protection of the backup: if the backup passphrase is lost, the backup cannot be restored. The archive is encrypted to the age recipients configured in `dotfiles/dot_config/chezmoi/chezmoi.yaml.tmpl` at creation time; if any recipient identity is rotated, re-encrypt the backup using the creation command shape (`tar ... | gpg --symmetric ... | age -r ...`) before discarding the old identity.
 
-There are two encryption layers: age protects a 1591-byte GnuPG-encrypted tar archive. GnuPG uses AES256 with iterated-and-salted SHA512 S2K and MDC. The backup passphrase is separate from the restored GPG key's own passphrase.
+There are two encryption layers: age protects a 1591-byte GnuPG-encrypted tar archive. GnuPG uses AES256 with iterated-and-salted SHA512 S2K and MDC. The restore procedure has two protected layers: GnuPG symmetric encryption of the archive and passphrase protection of the imported secret key. This backup currently uses the same passphrase value for both, so expect one value to be accepted at both Steps 2 and 3, while treating the layers as separate and independently rotatable.
 
 ## Prerequisites
 
@@ -33,7 +33,7 @@ There are two encryption layers: age protects a 1591-byte GnuPG-encrypted tar ar
   ```
 
 - The machine's age identity at `~/.config/chezmoi/key.txt`.
-- The backup passphrase (not the GPG key's own passphrase).
+- The passphrase used by this backup for both the GnuPG layer and the protected secret key; the same value is needed to decrypt the archive and import the key.
 
 ## Restore on a new machine
 
@@ -103,7 +103,7 @@ tar -xf "$restore_dir/k.tar" -C "$restore_dir"
 gpg --import "$restore_dir/private.asc"
 ```
 
-There are **two distinct passphrases** in this procedure: the **backup passphrase** from Step 2 decrypts the GnuPG-encrypted archive, while the **GPG key's own passphrase** is required to import its protected secret key. In a real TTY, pinentry prompts for the key's passphrase during import. In a headless environment, retry with loopback pinentry and a file containing the key's own passphrase:
+There are **two separate protected layers** in this procedure: the GnuPG-encrypted archive and the protected secret key. For this backup, the same passphrase value unlocks both, so if Step 2 already accepted a passphrase, try that same value for the import. In a real TTY, pinentry prompts for the key's passphrase during import. In a headless environment, retry with loopback pinentry and a file containing that passphrase:
 
 ```bash
 gpg --batch --pinentry-mode loopback --passphrase-file <file> --import "$restore_dir/private.asc"
@@ -165,7 +165,7 @@ For scripted or agent use, GnuPG can read the backup passphrase via loopback pin
 gpg --batch --pinentry-mode loopback --passphrase-file <(pass show path/to/backup-passphrase) --output "$restore_dir/k.tar" --decrypt "$restore_dir/backup.gpg"
 ```
 
-For the Step 3 import in a headless environment, provide the **GPG key's own passphrase**, not the backup passphrase:
+For the Step 3 import in a headless environment, provide the passphrase that protects the imported secret key (the same value used in Step 2 for this backup):
 
 ```bash
 gpg --batch --pinentry-mode loopback --passphrase-file <file-containing-key-passphrase> --import "$restore_dir/private.asc"
@@ -183,6 +183,8 @@ age -d -i ~/.config/chezmoi/key.txt backup/gnupg/private-key-CDD9DD021DDB5943C33
 
 This asks for the backup passphrase. It succeeds when the age identity of the machine and the backup passphrase both still work. The encrypted archive contents (`private.asc` and `revocation.rev`) cannot be listed or verified without the GPG passphrase: age-layer decryption and opening the GPG layer are separate checks, and only the latter proves the tar contents are intact. It does not import or validate the key; run it in a real TTY with pinentry available.
 It proves only that this age identity can decrypt the age layer and that the supplied backup passphrase can decrypt the GnuPG layer. It does not import or validate the key. Run it in a real TTY with pinentry available.
+
+Because one passphrase currently protects both the GnuPG layer and the secret key, a leaked passphrase opens both. When rotating, re-encrypt the GnuPG layer with a passphrase different from the secret key's own; the age layer's protection is independent of both.
 
 ## Coverage
 
