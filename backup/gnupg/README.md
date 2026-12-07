@@ -67,14 +67,19 @@ chmod 700 "$restore_dir"
 age -d -i ~/.config/chezmoi/key.txt -o "$restore_dir/backup.gpg" backup/gnupg/private-key-CDD9DD021DDB5943C333C9A779C5D7E0098E23F2.tar.gpg.age
 ```
 
-Verify that the result is a GnuPG-encrypted packet, not an extracted archive:
+Verify that the result is a GnuPG-encrypted packet, not an extracted archive. `file` is the definitive, zero-interaction check; expected output is `PGP symmetric key encrypted data - AES with 256-bit key salted & iterated - SHA512 .`:
 
 ```bash
 file "$restore_dir/backup.gpg"
+```
+
+As an optional secondary check, inspect the packet listing:
+
+```bash
 gpg --list-packets "$restore_dir/backup.gpg"
 ```
 
-The packet listing should identify `symkey enc packet` / `symmetric key encrypted data` and AES256. The file is the GnuPG-encrypted tar; do not import it as a key.
+This command needs the backup passphrase to descend into the packets. Cancelling the pinentry prompt is fine; the packet listing is still printed. `gpg: decryption failed: Bad session key` during this inspection is expected and harmless — it is not the failure described in Step 2. The listing should identify `symkey enc packet` / `symmetric key encrypted data` and AES256. The file is the GnuPG-encrypted tar; do not import it as a key.
 
 ### Step 2 — decrypt the GnuPG symmetric layer
 
@@ -136,6 +141,8 @@ Do not leave plaintext secret material under `/tmp` (or elsewhere in the tempora
 
 | Error | Cause | Fix |
 | --- | --- | --- |
+| `gpg: decryption failed: Bad session key` during `gpg --list-packets` in Step 1 / Verify-the-backup | Expected and harmless: the backup passphrase was declined or unavailable while inspecting the packets. | No action is needed; `file` is the definitive check for the encrypted GnuPG layer. |
+| `gpg: decryption failed: Bad session key` in Step 2 after entering the passphrase | A pinentry/TTY problem (see the `problem with the agent` row), or a genuinely wrong backup passphrase. | Use a real terminal, install/enable pinentry, run `export GPG_TTY=$(tty)`, then retry Step 2; verify the backup passphrase if the problem persists. |
 | `gpg: AES256.CFB encrypted data`<br>`gpg: problem with the agent: Timeout`<br>`gpg: decryption failed: Bad session key` | A TTY/pinentry failure can be misreported as a wrong backup passphrase. Common in an agent shell, script, CI, SSH without a TTY, or with `GPG_TTY` unset. | Use a real terminal, install/enable pinentry, run `export GPG_TTY=$(tty)`, then retry Step 2. |
 | `gpg: no valid OpenPGP data found.` | The tar archive was passed directly to `gpg --import`. | Extract the tar first and import only `private.asc` as in Step 3. |
 | `no identity matched any of the recipients` | The age identity on this machine does not match any recipient stanza in the backup. This is not a GPG backup-passphrase error. | Check the identity and recipient coverage in Step 0 and [Coverage](#coverage). |
