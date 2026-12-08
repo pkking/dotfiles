@@ -15,7 +15,7 @@ Nothing under `backup/` is applied by `chezmoi apply`: `.chezmoiroot` points to 
 - User ID: `lichaoran <pkwarcraft@gmail.com>`
 - Created 2026-12-05, expires 2028-12-04
 
-GnuPG exports secret keys without passphrase protection. The passphrase layer on the archive is therefore the only passphrase protection of the backup: if the backup passphrase is lost, the backup cannot be restored.
+GnuPG exports secret keys without passphrase protection. The passphrase layer on the archive is therefore the only passphrase protection of the backup: if the backup passphrase is lost, the backup cannot be restored. The archive is encrypted to the age recipients configured in `dotfiles/dot_config/chezmoi/chezmoi.yaml.tmpl` at creation time; if any recipient identity is rotated, re-encrypt the backup using the creation command shape (`tar ... | gpg --symmetric ... | age -r ...`) before discarding the old identity.
 
 ## Restore on a new machine
 
@@ -31,6 +31,8 @@ shred -u /tmp/gnupg-restore/private.asc
 rm -rf /tmp/gnupg-restore
 ```
 
+On tmpfs and copy-on-write filesystems, `shred` cannot guarantee physical overwrite; deleting the entire mode-700 temporary directory with `rm -rf` is the effective cleanup step.
+
 After the import, check that the restored key is protected by a passphrase. If GnuPG did not ask for one, set it with `gpg --edit-key CDD9DD021DDB5943C333C9A779C5D7E0098E23F2` and the `passwd` command.
 
 `revocation.rev` is only needed to revoke the key, for example after the key is lost or compromised. Import it with `gpg --import`, then send the key to a key server again.
@@ -41,4 +43,4 @@ After the import, check that the restored key is protected by a passphrase. If G
 chezmoi decrypt backup/gnupg/private-key-<FPR>.tar.gpg.age | gpg --decrypt >/dev/null
 ```
 
-This asks for the backup passphrase. It succeeds when the age identity of the machine and the backup passphrase both still work.
+This asks for the backup passphrase. It succeeds when the age identity of the machine and the backup passphrase both still work. The encrypted archive contents (`private.asc` and `revocation.rev`) cannot be listed or verified without the GPG passphrase: age-layer decryption and opening the GPG layer are separate checks, and only the latter proves the tar contents are intact.

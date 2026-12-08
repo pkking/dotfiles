@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+# chezmoi owns ~/.config/chezmoi via dot_config/chezmoi/; forcing it to 700
+# creates a permanent chezmoi status difference and a TTY prompt on non-interactive apply.
+identity="$HOME/.config/chezmoi/key.txt"
+if [ -e "$identity" ]; then
+    if chmod 600 "$identity" 2>/dev/null; then
+        echo "Set chezmoi age identity permissions to 600."
+    else
+        echo "Could not set chezmoi age identity permissions."
+    fi
+fi
