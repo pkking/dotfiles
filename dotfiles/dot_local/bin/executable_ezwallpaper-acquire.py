@@ -231,12 +231,21 @@ def sanitized_stderr(stderr: str | bytes | None) -> str:
         text = stderr or ""
     text = re.sub(r"https?://\S+", "[URL redacted]", text, flags=re.IGNORECASE)
     text = re.sub(r"(?is)<html\b.*", "[body redacted]", text)
-    text = re.sub(r"\{[^{}\n]*\}|\[[^\[\]\n]*\]", "[body redacted]", text)
     lines = []
     for line in text.splitlines():
         stripped = line.lstrip()
+        serialized = False
+        if stripped.startswith(("{", "[")):
+            try:
+                json.loads(stripped)
+                serialized = True
+            except json.JSONDecodeError:
+                serialized = bool(re.match(
+                    r"[\[{]\s*(?:\"[^\"]+\"|'[^']+'|[A-Za-z_][\w.-]*)\s*:",
+                    stripped,
+                ))
         if (re.search(r"(?i)response body|response\s*[:=]|body:", line)
-                or stripped.startswith(("{", "["))):
+                or serialized):
             lines.append("[body redacted]")
         else:
             lines.append(line)
@@ -247,8 +256,12 @@ def sanitized_stderr(stderr: str | bytes | None) -> str:
         r"passwd|pwd|cookie|set-cookie"
     )
     text = re.sub(
+        r"(?i)\b(cookie|set-cookie)(\s*[:=]\s*|\s+)[^\r\n]*",
+        r"\1\2[redacted]", text,
+    )
+    text = re.sub(
         rf"(?i)\b({secret_labels})(\s*[:=]\s*|\s+)"
-        r"(?:(?:bearer|basic)\s+)?[^\s,;]+",
+        r"(?:(?:bearer|basic)\s+)?(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)",
         r"\1\2[redacted]", text,
     )
     text = re.sub(r"(?i)\b(bearer|basic)\s+[^\s,;]+",

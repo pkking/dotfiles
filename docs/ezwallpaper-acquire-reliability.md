@@ -6,8 +6,8 @@ Each acquire service uses `OnFailure=ezwallpaper-acquire-failure@%n.service`. Th
 
 ## Sandbox diagnosis
 
-The requested `systemd-run --user` reproduction was attempted with a temporary pool, `ProtectHome=read-only`, `ProtectSystem=strict`, `PrivateTmp=yes`, and `StateDirectory=ezwallpaper-acquire`. The user manager rejected the unit before execution with `226/NAMESPACE`; this environment therefore did not establish whether read-only `$HOME` causes the Wallhaven exit. All three acquire units already declare `StateDirectory=ezwallpaper-acquire`; no cache directory or additional home write access was justified. Transcript: `/tmp/wallpaper-evidence/reliability-diagnosis.log`.
+A sandbox reproduction was attempted with a temporary pool and the acquire service's filesystem protections, but aborted before execution with `226/NAMESPACE`. A `ReadWritePaths=` entry pointing at a pool directory that does not exist is the likely cause; the reproduction did not establish whether read-only `$HOME` causes the Wallhaven exit.
 
 ## Deploy
 
-Review the source changes with `chezmoi diff`, then apply them through the normal dotfiles deployment workflow. Reload the user manager with `systemctl --user daemon-reload`. Existing timers and rotation settings are unchanged; no timer enablement or frequency change is required. Inspect failures with `journalctl --user -g WALLPAPER_ACQUIRE_FAILURE` and the corresponding acquire service journal.
+Review the source changes with `chezmoi diff`, then apply them through the normal dotfiles deployment workflow. Reload the user manager with `systemctl --user daemon-reload`. The refill timer now runs at minute 35 rather than using an hourly randomized delay; enable or adjust timers only as appropriate for the local setup. The Pexels timer is opt-in and must be explicitly enabled with `systemctl --user enable --now ezwallpaper-acquire-pexel.timer` after confirming token availability. Inspect failures with `journalctl --user -g WALLPAPER_ACQUIRE_FAILURE` and the corresponding acquire service journal.

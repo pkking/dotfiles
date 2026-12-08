@@ -3,6 +3,7 @@ Description=Top up the ezwallpaper landscape pool from Wallhaven
 
 [Service]
 Type=oneshot
+OnFailure=ezwallpaper-acquire-failure@%n.service
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

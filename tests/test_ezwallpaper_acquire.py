@@ -318,6 +318,29 @@ class AcquisitionTests(unittest.TestCase):
                     acquire.perform(self.args())
         self.assertEqual(runner.call_count, 1)
 
+    def test_negative_returncode_is_retryable_and_surfaced(self):
+        failure = mock.Mock(returncode=-9, stdout="", stderr="child terminated")
+        with mock.patch.object(acquire.subprocess, "run", return_value=failure) as runner:
+            with mock.patch.object(acquire.random, "uniform", return_value=0):
+                with self.assertRaises(acquire.AcquireError) as raised:
+                    acquire.perform(self.args())
+        self.assertEqual(runner.call_count, acquire.FETCH_ATTEMPTS)
+        self.assertIn("status=-9 timeout=false", str(raised.exception))
+        self.assertIn("child terminated", str(raised.exception))
+
+    def test_timeout_with_bytes_stderr_is_surfaced(self):
+        failure = acquire.subprocess.TimeoutExpired(
+            [str(self.binary)], timeout=acquire.FETCH_TIMEOUT_SECONDS,
+            stderr=b"temporary network timeout",
+        )
+        with mock.patch.object(acquire.subprocess, "run", side_effect=failure) as runner:
+            with mock.patch.object(acquire.random, "uniform", return_value=0):
+                with self.assertRaises(acquire.AcquireError) as raised:
+                    acquire.perform(self.args())
+        self.assertEqual(runner.call_count, acquire.FETCH_ATTEMPTS)
+        self.assertIn("status=timeout timeout=true", str(raised.exception))
+        self.assertIn("temporary network timeout", str(raised.exception))
+
     def test_nonzero_fetch_fails_without_pruning(self):
         old = self.pool / "owned.jpg"
         old.write_bytes(b"old")
@@ -400,6 +423,23 @@ class AcquisitionTests(unittest.TestCase):
                          "connection reset by peer")
         self.assertEqual(acquire.sanitized_stderr("http error 429"),
                          "http error 429")
+        self.assertEqual(
+            acquire.sanitized_stderr("[Errno 111] Connection refused"),
+            "[Errno 111] Connection refused",
+        )
+        self.assertEqual(acquire.sanitized_stderr("[WinError 10061]"),
+                         "[WinError 10061]")
+        for diagnostic, expected in (
+            ("Cookie: sid=abc; session=def", "Cookie: [redacted]"),
+            ("token: 'abc def'", "token: [redacted]"),
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                result = acquire.sanitized_stderr(diagnostic)
+                self.assertEqual(result, expected)
+                self.assertNotIn("abc", result)
+                self.assertNotIn("def", result)
+        self.assertEqual(acquire.sanitized_stderr("https://example.test/path"),
+                         "[URL redacted]")
         for diagnostic in (None, b"", b"Bearer short"):
             with self.subTest(diagnostic=diagnostic):
                 self.assertIsInstance(acquire.sanitized_stderr(diagnostic), str)

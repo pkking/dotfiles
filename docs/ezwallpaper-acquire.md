@@ -64,8 +64,11 @@ Wallhaven, and Pexels, so Wallhaven and Pexels can prune oldest eligible owned
 entries there regardless of which provider wrote them. Each orientation's
 shared budget is 40 owned files / 300 MB (approximately 300000000 bytes).
 Unowned files, including hash-suffixed files, are never garbage-collected.
-Bing is exempt from retention pruning because its daily one-image fetch should
-not trigger pruning.
+Rotation applies an unowned content-hash copy (`wallhaven-<id>-<sha12>.jpg`)
+for display, while retention deletes only files recorded in
+`~/.local/state/ezwallpaper-acquire/state.json`; retention churn therefore
+cannot delete the file currently displayed. Bing is exempt from retention
+pruning because its daily one-image fetch should not trigger pruning.
 
 Wallhaven and Pexels can optionally use `--cycle-pages N`; the cursor is
 persisted per pool and provider and wraps from page N to page 1. `--dry-run`
