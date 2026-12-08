@@ -35,7 +35,13 @@ On tmpfs and copy-on-write filesystems, `shred` cannot guarantee physical overwr
 
 After the import, check that the restored key is protected by a passphrase. If GnuPG did not ask for one, set it with `gpg --edit-key CDD9DD021DDB5943C333C9A779C5D7E0098E23F2` and the `passwd` command.
 
-`revocation.rev` is only needed to revoke the key, for example after the key is lost or compromised. Import it with `gpg --import`, then send the key to a key server again.
+`revocation.rev` is only for a lost or compromised key. The raw `gpg --gen-revoke` output prefixes its armor header with a colon as GnuPG's anti-accident marker; remove only that leading colon on the first armor line before importing:
+
+```bash
+sed 's/^://' revocation.rev | gpg --import
+```
+
+Importing and publishing a revocation certificate is irreversible: once published, the key becomes unusable for signing and encryption. If the secret key is still available, it is better to generate a fresh revocation certificate with an explicit reason. The regression test in `scripts/test-gpg-backup-restore.sh` checks this colon-handling pipeline.
 
 ## Verify the backup
 
