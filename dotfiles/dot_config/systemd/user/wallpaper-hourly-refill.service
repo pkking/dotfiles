@@ -1,12 +1,14 @@
 [Unit]
-Description=Refill the ezwallpaper landscape pool from Bing
+Description=Top up the ezwallpaper landscape pool from Wallhaven
 
 [Service]
 Type=oneshot
-ExecStart=%h/.local/bin/wallpaper-hourly-refill.py
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=%h/.local/share/wallpapers
+StateDirectory=ezwallpaper-acquire
+ReadWritePaths=%h/.local/share/wallpapers/ezwallpaper-mocha/landscape
 UMask=0077
+ExecStartPre=/usr/bin/test -x %h/.local/bin/ezwallpaper
+ExecStart=%h/.local/bin/ezwallpaper-acquire.py --backend wallhaven --dir %h/.local/share/wallpapers/ezwallpaper-mocha/landscape --count 2 --orientation landscape --cycle-pages 20 --keep 40 --max-bytes 300000000

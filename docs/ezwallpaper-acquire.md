@@ -9,28 +9,27 @@ reviewing the local setup and token availability.
 
 | Timer | Schedule | Fetch | Destination |
 | --- | --- | --- | --- |
-| `ezwallpaper-acquire-bing.timer` | Daily at 09:00, randomized by up to 5 minutes; persistent | Bing, one image | `~/.local/share/wallpapers/ezwallpaper-mocha/landscape` |
-| `ezwallpaper-acquire-wallhaven.timer` | Every 6 hours at minute 20 | Wallhaven `nature` landscape, then portrait; 12 images each | Both `~/.local/share/wallpapers/ezwallpaper-mocha/landscape` and `~/.local/share/wallpapers/ezwallpaper-mocha/portrait` |
-| `ezwallpaper-acquire-pexel.timer` | Every 12 hours at minute 50; disabled | Pexels landscape, 8 images | `~/.local/share/wallpapers/ezwallpaper-mocha/landscape` |
+| `ezwallpaper-acquire-bing.timer` | Daily at 09:00, randomized by up to 5 minutes; persistent | Bing, 1 image | `~/.local/share/wallpapers/ezwallpaper-mocha/landscape` |
+| `ezwallpaper-acquire-wallhaven.timer` | Every 6 hours at minute 20; persistent | Wallhaven, 12 landscape + 12 portrait | Both `~/.local/share/wallpapers/ezwallpaper-mocha/landscape` and `.../portrait` |
+| `wallpaper-hourly-refill.timer` | Hourly at minute 35; not persistent | Wallhaven, 2 landscape images | `~/.local/share/wallpapers/ezwallpaper-mocha/landscape` |
+| `ezwallpaper-acquire-pexel.timer` | Every 12 hours at minute 50; persistent; opt-in | Pexels, 8 landscape images | `~/.local/share/wallpapers/ezwallpaper-mocha/landscape` |
 
-The Wallhaven orientations share one service because their persistent timers
-could both catch up at once after suspend or reboot; the wrapper's single global
-lock then rejected one job, skipping a pool's cycle. The single oneshot runs both
-orientations sequentially, removing that contention by construction, while the
-wrapper's global lock remains unchanged. Landscape is shared by all three
-landscape sources, which lets newly acquired images join the live rotation
-without changing its policy. Both pools are non-recursive in the active rotation
-profile. The portrait job omits an explicit query and uses the upstream
-Wallhaven default. Other provider schedules run independently; the acquisition
-lock serializes concurrent jobs.
+The Wallhaven scheduled service runs both orientations sequentially. The hourly
+top-up uses the same provider but only adds landscape images. All channels
+write to the live, non-recursive Mocha pools. The hourly channel replaces a
+legacy Bing refill that duplicated the daily Bing image, wrote into an unscanned
+pool, and permanently jammed at its owned-file cap. See
+[`wallpaper-hourly-refill.md`](wallpaper-hourly-refill.md) for its requested
+image budget and enable instructions.
 
-Pexels ships disabled like the other timers, and its service additionally has
-an `ExecCondition` so it skips cleanly if `~/.config/ezwallpaper/pexels.token`
-is absent. The token is already provisioned as an encrypted chezmoi source
-file; this documentation does not call for adding or decrypting it. The
-acquisition wrapper passes only its path to the client and does not print the
-secret. The client requires a regular, non-symlink token file with no group or
-other permission bits (normally mode `0600`).
+Pexels' service has an `ExecCondition` so it skips cleanly if
+`~/.config/ezwallpaper/pexels.token` is absent. The token is provisioned as an
+encrypted chezmoi source file; this documentation does not call for adding or
+decrypting it. The acquisition wrapper passes only its path to the client and
+does not print the secret. The client requires a regular, non-symlink token
+file with no group or other permission bits (normally mode `0600`). Chezmoi
+does not enable the timer. After deployment and confirming token availability,
+a human must run `systemctl --user enable --now ezwallpaper-acquire-pexel.timer`.
 
 ## Ownership and retention safety
 
@@ -41,11 +40,11 @@ must reference the deployed path, never the source filename or its
 `executable_` attribute prefix. `StateDirectory=ezwallpaper-acquire` provides
 `$XDG_STATE_HOME/ezwallpaper-acquire` (mode `0700`) and keeps it writable under
 `ProtectHome=read-only`. The client may overwrite a same-named file and
-provides no hash or garbage collection. The wrapper hashes
-reported contents (streamed SHA-256), suppresses content already present in
-its per-pool state index, and records successfully acquired files with name,
-hash, acquisition time, and provider. A duplicate is removed only when it is a
-newly created path; pre-existing paths are not removed as duplicate cleanup.
+provides no hash or garbage collection. The wrapper hashes reported contents
+(streamed SHA-256), suppresses content already present in its per-pool state
+index, and records successfully acquired files with name, hash, acquisition
+time, and provider. A duplicate is removed only when it is a newly created
+path; pre-existing paths are not removed as duplicate cleanup.
 
 The private state file lives at
 `${XDG_STATE_HOME:-~/.local/state}/ezwallpaper-acquire/state.json`. **Only its
@@ -61,18 +60,18 @@ fails closed before retention pruning. A single state lock prevents acquisition
 runs from interleaving.
 
 Retention is per pool, not per provider: the landscape pool is shared by Bing,
-Wallhaven, and Pexels, so the Wallhaven and Pexels landscape units can prune the
-oldest owned entries there regardless of which provider wrote them. Retention
-is oldest-first by `acquired_at` and can delete only entries recorded as owned;
-unowned and pre-existing files are never removed. Bing is exempt because its
-daily one-image fetch should not trigger pruning. Wallhaven and Pexels currently
-use a shared budget of 40 files / 300 MB (approximately 300000000 bytes) per
-pool; changing either budget is a single-flag edit in the relevant unit.
+Wallhaven, and Pexels, so Wallhaven and Pexels can prune oldest eligible owned
+entries there regardless of which provider wrote them. Each orientation's
+shared budget is 40 owned files / 300 MB (approximately 300000000 bytes).
+Unowned files, including hash-suffixed files, are never garbage-collected.
+Bing is exempt from retention pruning because its daily one-image fetch should
+not trigger pruning.
 
 Wallhaven and Pexels can optionally use `--cycle-pages N`; the cursor is
 persisted per pool and provider and wraps from page N to page 1. `--dry-run`
 prints the planned client command and classifies retention deletions and
-released unverified files without invoking the client or changing the filesystem.
+released unverified files without invoking the client or changing the
+filesystem.
 
 ## Pinned client limits
 
@@ -84,6 +83,6 @@ These limits come from the pinned upstream `ezwallpaper` implementation:
   orientation. Purity and categories are fixed upstream to SFW + general.
 - **Pexels:** count 1–64; page 1–20; optional query and orientation; a safe
   `--token-file` is required.
-- `fetch --json` uses schema version 1 and reports assets with `source`, `path`,
-  and `size_bytes`; there is no hash field. The wrapper calculates hashes
-  locally.
+- `fetch --json` uses schema version 1 and reports assets with `source`,
+  `path`, and `size_bytes`; there is no hash field. The wrapper calculates
+  hashes locally.
