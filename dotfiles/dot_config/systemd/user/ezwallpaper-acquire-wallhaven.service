@@ -1,5 +1,6 @@
 [Unit]
 Description=Acquire landscape and portrait wallpapers from Wallhaven
+OnFailure=ezwallpaper-acquire-failure@%n.service
 
 [Service]
 # chezmoi does not enable this unit.
