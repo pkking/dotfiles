@@ -1,0 +1,6 @@
+[Unit]
+Description=Report failed wallpaper acquisition unit %i
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo "WALLPAPER_ACQUIRE_FAILURE unit=%i"; /usr/bin/notify-send "Wallpaper acquisition failed" "%i" || true'

@@ -8,11 +8,14 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import random
+import re
 import shlex
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 from typing import Any
 
 PROVIDERS = {"bing", "pexel", "wallhaven"}
@@ -20,6 +23,10 @@ STATE_DIR = Path(os.environ.get(
     "XDG_STATE_HOME", str(Path.home() / ".local/state")
 )) / "ezwallpaper-acquire"
 DEFAULT_BINARY = Path.home() / ".local/bin/ezwallpaper"
+FETCH_ATTEMPTS = 3
+FETCH_RETRY_BASE_SECONDS = 5.0
+FETCH_RETRY_BUDGET_SECONDS = 180.0
+FETCH_TIMEOUT_SECONDS = 600.0
 
 
 class AcquireError(RuntimeError):
@@ -209,6 +216,152 @@ def manifest_assets(stdout: str, pool: Path) -> list[dict[str, Any]]:
     return assets
 
 
+def sanitized_stderr(stderr: str | bytes | None) -> str:
+    """Return a short diagnostic without URLs, credentials, or response bodies.
+
+    Args:
+        stderr: Text captured from the child process.
+
+    Returns:
+        A sanitized tail of stderr, limited to 400 characters.
+    """
+    if isinstance(stderr, bytes):
+        text = stderr.decode("utf-8", errors="replace")
+    else:
+        text = stderr or ""
+    text = re.sub(r"https?://\S+", "[URL redacted]", text, flags=re.IGNORECASE)
+    text = re.sub(r"(?is)<html\b.*", "[body redacted]", text)
+    lines = []
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        serialized = False
+        if stripped.startswith(("{", "[")):
+            try:
+                json.loads(stripped)
+                serialized = True
+            except json.JSONDecodeError:
+                serialized = bool(re.match(
+                    r"[\[{]\s*(?:\"[^\"]+\"|'[^']+'|[A-Za-z_][\w.-]*)\s*:",
+                    stripped,
+                ))
+        if (re.search(r"(?i)response body|response\s*[:=]|body:", line)
+                or serialized):
+            lines.append("[body redacted]")
+        else:
+            lines.append(line)
+    text = "\n".join(lines)
+    secret_labels = (
+        r"authorization|proxy-authorization|x-api-key|api-key|api_key|apikey|"
+        r"access_token|refresh_token|token|secret|client_secret|password|"
+        r"passwd|pwd|cookie|set-cookie"
+    )
+    text = re.sub(
+        r"(?i)\b(cookie|set-cookie)(\s*[:=]\s*|\s+)[^\r\n]*",
+        r"\1\2[redacted]", text,
+    )
+    text = re.sub(
+        rf"(?i)\b({secret_labels})(\s*[:=]\s*|\s+)"
+        r"(?:(?:bearer|basic)\s+)?(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)",
+        r"\1\2[redacted]", text,
+    )
+    text = re.sub(r"(?i)\b(bearer|basic)\s+[^\s,;]+",
+                  r"\1 [redacted]", text)
+    text = re.sub(r"\b[A-Za-z0-9_+/=-]{24,}\b", "[value redacted]", text)
+    text = "".join(char if char.isprintable() or char in "\n\t" else " "
+                    for char in text)
+    text = " ".join(text.split())
+    return text[-400:]
+
+
+def is_configuration_failure(stderr: str | bytes | None) -> bool:
+    """Recognize non-transient child configuration diagnostics.
+
+    Args:
+        stderr: Captured child-process error output.
+
+    Returns:
+        Whether the output indicates a configuration or authentication failure.
+    """
+    if isinstance(stderr, bytes):
+        text = stderr.decode("utf-8", errors="replace")
+    else:
+        text = stderr or ""
+    return bool(re.search(
+        r"(?i)\b(invalid (?:config(?:uration)?|argument|option|token)|"
+        r"unknown (?:argument|option)|missing (?:required )?(?:token|config)|"
+        r"unauthorized|forbidden|authentication failed|http(?: error)? "
+        r"(?:400|401|403|404|422)\b)\b", text,
+    ))
+
+
+def fetch_with_retries(
+        command: list[str], pool: Path,
+        before: dict[str, tuple[int, int]]) -> subprocess.CompletedProcess[str]:
+    """Run the fetch with bounded retries for transient child failures.
+
+    Args:
+        command: Validated ezwallpaper command.
+        pool: Destination pool used to detect partial publication.
+        before: Pool snapshot taken before the first fetch attempt.
+
+    Returns:
+        The successful child process result.
+
+    Raises:
+        AcquireError: If all attempts fail, timing out or partially publishing.
+    """
+    deadline = time.monotonic() + FETCH_RETRY_BUDGET_SECONDS
+    last_status = "unknown"
+    last_timeout = False
+    last_stderr: str | bytes | None = None
+    for attempt in range(1, FETCH_ATTEMPTS + 1):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            result = subprocess.run(
+                command, text=True, capture_output=True, check=False,
+                timeout=min(FETCH_TIMEOUT_SECONDS, remaining),
+            )
+        except subprocess.TimeoutExpired as exc:
+            last_status = "timeout"
+            last_timeout = True
+            last_stderr = exc.stderr
+        except OSError:
+            raise AcquireError(
+                "ezwallpaper invocation failed; status=unavailable "
+                "timeout=false stderr='[process launch failed]'"
+            ) from None
+        else:
+            if result.returncode == 0:
+                return result
+            last_status = str(result.returncode)
+            last_timeout = False
+            last_stderr = result.stderr
+
+        if snapshot(pool) != before:
+            raise AcquireError(
+                "ezwallpaper fetch failed after partial publish; "
+                f"status={last_status} timeout={str(last_timeout).lower()} "
+                f"stderr={sanitized_stderr(last_stderr)!r}"
+            )
+        if (attempt == FETCH_ATTEMPTS or
+                (not last_timeout and is_configuration_failure(last_stderr))):
+            break
+        max_delay = FETCH_RETRY_BASE_SECONDS * (2 ** (attempt - 1))
+        delay = random.uniform(0, max_delay)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(delay, remaining))
+
+    raise AcquireError(
+        "ezwallpaper fetch failed; "
+        f"status={last_status} timeout={str(last_timeout).lower()} "
+        f"stderr={sanitized_stderr(last_stderr)!r}"
+    )
+
+
 def perform(args: argparse.Namespace) -> list[str]:
     """Fetch assets, suppress duplicate content, and enforce owned retention."""
     validate_args(args)
@@ -268,13 +421,7 @@ def perform(args: argparse.Namespace) -> list[str]:
                     page = 1
         command = command_for(args, page)
         before = snapshot(pool)
-        try:
-            result = subprocess.run(command, text=True, capture_output=True,
-                                    check=False, timeout=600)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise AcquireError(f"ezwallpaper invocation failed: {exc}") from None
-        if result.returncode != 0:
-            raise AcquireError(f"ezwallpaper exited with status {result.returncode}")
+        result = fetch_with_retries(command, pool, before)
         assets = manifest_assets(result.stdout, pool)
 
         known_hashes = {item.get("sha256") for item in entries

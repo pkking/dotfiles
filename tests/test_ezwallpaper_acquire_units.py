@@ -19,6 +19,12 @@ CHEZMOI_ATTRIBUTE_PREFIXES = (
 )
 
 
+def acquire_services():
+    """Return concrete acquisition services, excluding the failure handler."""
+    return sorted(path for path in UNIT_DIR.glob("ezwallpaper-acquire*.service")
+                  if "@" not in path.name)
+
+
 def source_for_deployed(deployed_name: str, source_dir: Path) -> Path | None:
     """Return the chezmoi source for a deployed basename, if it exists."""
     if deployed_name.startswith(CHEZMOI_ATTRIBUTE_PREFIXES):
@@ -38,7 +44,7 @@ def source_for_deployed(deployed_name: str, source_dir: Path) -> Path | None:
 
 class AcquisitionUnitTests(unittest.TestCase):
     def test_bin_exec_paths_map_to_chezmoi_sources(self):
-        services = sorted(UNIT_DIR.glob("ezwallpaper-acquire*.service"))
+        services = acquire_services()
         self.assertTrue(services)
         for service in services:
             for line in service.read_text().splitlines():
@@ -68,7 +74,7 @@ class AcquisitionUnitTests(unittest.TestCase):
                     self.assertIsNone(source_for_deployed(deployed_name, source_dir))
 
     def test_exec_start_uses_deployed_acquire_path(self):
-        services = sorted(UNIT_DIR.glob("ezwallpaper-acquire*.service"))
+        services = acquire_services()
         for service in services:
             lines = service.read_text().splitlines()
             exec_start = [line for line in lines if line.startswith("ExecStart=")]
@@ -81,7 +87,7 @@ class AcquisitionUnitTests(unittest.TestCase):
                     self.assertNotIn("executable_", line, f"{service.name}: {line}")
 
     def test_multi_image_acquire_units_set_positive_retention_limits(self):
-        for service in sorted(UNIT_DIR.glob("ezwallpaper-acquire*.service")):
+        for service in acquire_services():
             lines = service.read_text().splitlines()
             exec_starts = [line.partition("=")[2] for line in lines
                            if line.startswith("ExecStart=")]
@@ -106,7 +112,7 @@ class AcquisitionUnitTests(unittest.TestCase):
             self.assertNotRegex(exec_start, r"(?:^|\s)--(?:keep|max-bytes)(?:\s|$)")
 
     def test_read_only_home_units_declare_state_directory(self):
-        for service in sorted(UNIT_DIR.glob("ezwallpaper-acquire*.service")):
+        for service in acquire_services():
             lines = service.read_text().splitlines()
             if "ProtectHome=read-only" not in lines:
                 continue
@@ -124,6 +130,31 @@ class AcquisitionUnitTests(unittest.TestCase):
                               read_write_paths)
                 self.assertIn("%h/.local/share/wallpapers/ezwallpaper-mocha/portrait",
                               read_write_paths)
+
+    def test_failure_notification_is_wired_and_best_effort(self):
+        for service in acquire_services():
+            with self.subTest(service=service.name):
+                self.assertIn(
+                    "OnFailure=ezwallpaper-acquire-failure@%n.service",
+                    service.read_text().splitlines(),
+                )
+        handler = UNIT_DIR / "ezwallpaper-acquire-failure@.service"
+        text = handler.read_text()
+        self.assertIn("WALLPAPER_ACQUIRE_FAILURE unit=%i", text)
+        self.assertIn("notify-send", text)
+        self.assertIn("|| true", text)
+
+    def test_acquire_services_preserve_sandbox_contract(self):
+        for service in acquire_services():
+            lines = service.read_text().splitlines()
+            for directive in (
+                "NoNewPrivileges=true", "PrivateTmp=true", "ProtectSystem=strict",
+                "ProtectHome=read-only", "StateDirectory=ezwallpaper-acquire",
+                "UMask=0077",
+            ):
+                with self.subTest(service=service.name, directive=directive):
+                    self.assertIn(directive, lines)
+            self.assertTrue(any(line.startswith("ReadWritePaths=") for line in lines))
 
     def test_removed_wallhaven_orientation_units_stay_absent(self):
         for name in (

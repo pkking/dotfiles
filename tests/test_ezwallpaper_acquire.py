@@ -253,13 +253,102 @@ class AcquisitionTests(unittest.TestCase):
         self.assertEqual(old.read_bytes(), b"old")
         self.assertFalse((self.pool / "ignored").exists())
 
+    def test_transient_fetch_failure_retries_and_succeeds(self):
+        calls = []
+
+        def run(command, **kwargs):
+            calls.append(command)
+            if len(calls) == 1:
+                return mock.Mock(returncode=7, stdout="", stderr="temporary network error")
+            return self.fetch_result("recovered.jpg")(command, **kwargs)
+
+        with mock.patch.object(acquire.subprocess, "run", side_effect=run):
+            with mock.patch.object(acquire.random, "uniform", return_value=0):
+                acquire.perform(self.args())
+        self.assertEqual(len(calls), 2)
+        self.assertTrue((self.pool / "recovered.jpg").exists())
+
+    def test_retry_exhaustion_surfaces_sanitized_diagnostic(self):
+        def fail(command, **kwargs):
+            return mock.Mock(
+                returncode=9, stdout="",
+                stderr=("temporary network error https://example.test/path?token=SECRET "
+                        "authorization: Bearer SECRET_BEARER\n{response: private body}"),
+            )
+
+        with mock.patch.object(acquire.subprocess, "run", side_effect=fail) as runner:
+            with mock.patch.object(acquire.random, "uniform", return_value=0):
+                with self.assertRaises(acquire.AcquireError) as raised:
+                    acquire.perform(self.args())
+        self.assertEqual(runner.call_count, acquire.FETCH_ATTEMPTS)
+        message = str(raised.exception)
+        self.assertIn("status=9 timeout=false", message)
+        self.assertIn("temporary network error", message)
+        self.assertNotIn("SECRET", message)
+        self.assertNotIn("SECRET_BEARER", message)
+        self.assertNotIn("example.test", message)
+        self.assertNotIn("private body", message)
+
+    def test_child_configuration_error_does_not_retry(self):
+        failure = mock.Mock(returncode=2, stdout="", stderr="invalid configuration")
+        with mock.patch.object(acquire.subprocess, "run", return_value=failure) as runner:
+            with mock.patch.object(acquire.random, "uniform", return_value=0):
+                with self.assertRaises(acquire.AcquireError):
+                    acquire.perform(self.args())
+        self.assertEqual(runner.call_count, 1)
+
+    def test_partial_publish_failure_does_not_retry(self):
+        calls = []
+
+        def publish_then_fail(command, **kwargs):
+            calls.append(command)
+            (self.pool / "partial.jpg").write_bytes(b"partial")
+            return mock.Mock(returncode=7, stdout="", stderr="temporary network error")
+
+        with mock.patch.object(acquire.subprocess, "run", side_effect=publish_then_fail):
+            with self.assertRaisesRegex(acquire.AcquireError, "partial publish"):
+                acquire.perform(self.args())
+        self.assertEqual(len(calls), 1)
+
+    def test_validation_error_does_not_retry(self):
+        invalid = self.fetch_result("ignored", stdout="not json")
+        with mock.patch.object(acquire.subprocess, "run", side_effect=invalid) as runner:
+            with mock.patch.object(acquire.random, "uniform", return_value=0):
+                with self.assertRaisesRegex(acquire.AcquireError, "invalid JSON"):
+                    acquire.perform(self.args())
+        self.assertEqual(runner.call_count, 1)
+
+    def test_negative_returncode_is_retryable_and_surfaced(self):
+        failure = mock.Mock(returncode=-9, stdout="", stderr="child terminated")
+        with mock.patch.object(acquire.subprocess, "run", return_value=failure) as runner:
+            with mock.patch.object(acquire.random, "uniform", return_value=0):
+                with self.assertRaises(acquire.AcquireError) as raised:
+                    acquire.perform(self.args())
+        self.assertEqual(runner.call_count, acquire.FETCH_ATTEMPTS)
+        self.assertIn("status=-9 timeout=false", str(raised.exception))
+        self.assertIn("child terminated", str(raised.exception))
+
+    def test_timeout_with_bytes_stderr_is_surfaced(self):
+        failure = acquire.subprocess.TimeoutExpired(
+            [str(self.binary)], timeout=acquire.FETCH_TIMEOUT_SECONDS,
+            stderr=b"temporary network timeout",
+        )
+        with mock.patch.object(acquire.subprocess, "run", side_effect=failure) as runner:
+            with mock.patch.object(acquire.random, "uniform", return_value=0):
+                with self.assertRaises(acquire.AcquireError) as raised:
+                    acquire.perform(self.args())
+        self.assertEqual(runner.call_count, acquire.FETCH_ATTEMPTS)
+        self.assertIn("status=timeout timeout=true", str(raised.exception))
+        self.assertIn("temporary network timeout", str(raised.exception))
+
     def test_nonzero_fetch_fails_without_pruning(self):
         old = self.pool / "owned.jpg"
         old.write_bytes(b"old")
         with mock.patch.object(acquire.subprocess, "run",
                                side_effect=self.fetch_result("new", status=9)):
-            with self.assertRaisesRegex(acquire.AcquireError, "status 9"):
-                acquire.perform(self.args("--keep", "1"))
+            with mock.patch.object(acquire.random, "uniform", return_value=0):
+                with self.assertRaisesRegex(acquire.AcquireError, "status=9"):
+                    acquire.perform(self.args("--keep", "1"))
         self.assertTrue(old.exists())
 
     def test_manifest_path_outside_pool_is_rejected(self):
@@ -316,6 +405,44 @@ class AcquisitionTests(unittest.TestCase):
             acquire.perform(args)
             acquire.perform(args)
         self.assertEqual(pages, ["1", "2", "1"])
+
+    def test_sanitized_stderr_redacts_short_credentials(self):
+        cases = [
+            ("Bearer short", "Bearer [redacted]"),
+            ("Basic dXNlcjpwYXNz", "Basic [redacted]"),
+            ("password=hunter2", "password=[redacted]"),
+            ("x-api-key: abc", "x-api-key: [redacted]"),
+            ("Cookie: sid=abc", "Cookie: [redacted]"),
+        ]
+        for diagnostic, expected in cases:
+            with self.subTest(diagnostic=diagnostic):
+                result = acquire.sanitized_stderr(diagnostic)
+                self.assertIn(expected, result)
+                self.assertNotIn(diagnostic.split()[-1], result)
+        self.assertEqual(acquire.sanitized_stderr("connection reset by peer"),
+                         "connection reset by peer")
+        self.assertEqual(acquire.sanitized_stderr("http error 429"),
+                         "http error 429")
+        self.assertEqual(
+            acquire.sanitized_stderr("[Errno 111] Connection refused"),
+            "[Errno 111] Connection refused",
+        )
+        self.assertEqual(acquire.sanitized_stderr("[WinError 10061]"),
+                         "[WinError 10061]")
+        for diagnostic, expected in (
+            ("Cookie: sid=abc; session=def", "Cookie: [redacted]"),
+            ("token: 'abc def'", "token: [redacted]"),
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                result = acquire.sanitized_stderr(diagnostic)
+                self.assertEqual(result, expected)
+                self.assertNotIn("abc", result)
+                self.assertNotIn("def", result)
+        self.assertEqual(acquire.sanitized_stderr("https://example.test/path"),
+                         "[URL redacted]")
+        for diagnostic in (None, b"", b"Bearer short"):
+            with self.subTest(diagnostic=diagnostic):
+                self.assertIsInstance(acquire.sanitized_stderr(diagnostic), str)
 
     def test_token_never_appears_in_output(self):
         secret = "DO_NOT_LEAK_TEST_TOKEN"

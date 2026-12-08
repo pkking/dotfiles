@@ -1,41 +1,52 @@
-# Optional hourly wallpaper pool refill
+# Hourly Wallhaven landscape top-up
 
-`wallpaper-hourly-refill.timer` is an **opt-in acquisition timer**. It is not
-an image renderer or rotation scheduler. The `ezwallpaper-rotate`
-integration remains the only opt-in renderer/scheduler; this refill neither
-invokes Noctalia/ezwallpaper nor writes their configuration or state. No unit is
-enabled by these source files.
+`wallpaper-hourly-refill.timer` is an opt-in acquisition timer. It tops up the
+existing live landscape rotation pool; it is not a renderer or rotation
+scheduler. The existing `ezwallpaper-rotate` integration remains responsible
+for rotation. Chezmoi installs these unit files but does not enable or start
+them.
 
-The job fetches one Bing UHD JPEG over HTTPS and adds it to
-`~/.local/share/wallpapers/landscape/hourly-refill/`. This is a dedicated child
-of the recursive landscape pool in `~/.config/ezwallpaper/rotation-profile.json`, so
-these pictures are eligible for the existing profile without changing it.
-Only landscape is populated; existing portrait content is untouched. It does
-not use, prune, or change the separate `ezwallpaper-mocha` non-recursive pool.
+The service runs the deployed `~/.local/bin/ezwallpaper-acquire.py` wrapper
+with the Wallhaven backend, requesting two landscape images into
+`~/.local/share/wallpapers/ezwallpaper-mocha/landscape`. It cycles through up
+to 20 pages, uses the shared per-orientation retention budget of 40 owned files
+(300,000,000 bytes), and runs with the same filesystem hardening as the
+Wallhaven acquisition service. Its timer fires at minute 35 of every hour
+(`OnCalendar=*-*-* *:35`, `Persistent=false`); missed runs are not replayed.
+The existing unit names are retained so the prior explicit enable path remains
+valid.
 
-Each response is bounded to 20 MiB and HTTP operations time out. Redirects are
-validated before a follow-up request: HTTPS, exact `www.bing.com` authority with
-no custom port or userinfo, and only the expected API or narrowly shaped UHD
-image path are accepted. Downloaded data must be a JPEG that ImageMagick
-`identify` can decode before same-directory atomic publication. The decoder has
-a 15-second timeout, memory/map/disk/thread/area limits, and explicit maximum
-width, height, and pixel count. A nonblocking Linux abstract AF_UNIX socket
-name, deterministic per UID and held for the entire attempt, serializes invocations
-in the kernel without a filesystem lock path; replacing the wallpaper directory
-cannot split the cooperative invocations' lock domain. Socket bind errors fail
-closed. This requires Linux per-user abstract UNIX sockets. Directory,
-temporary-image, and destination operations are anchored to no-follow file
-descriptors; a replaced pool path fails closed. This job never removes existing
-images: it accepts at most 12 matching owned image files and refuses acquisition
-when full, requiring manual removal of an old owned image before resuming.
-Unrelated pool files are not followed, replaced, or removed. Network, parse,
-decode, capacity, and pre-publication filesystem failures leave existing files
-available and remove any temporary download. No manifest or automatic retention
-cleanup is used, so publication has one atomic image-file commit point. The
-runtime requires Python 3 and ImageMagick's `identify` executable. Errors are
-generic and do not print response URLs or bodies.
+The former Bing refill script was retired because it fetched Bing's same daily
+`idx=0&n=1` image again, wrote into a pool the live non-recursive rotation
+profile does not scan, and stopped permanently when its 12-file owned-file cap
+filled. The new service writes directly into the live landscape pool and uses
+the maintained acquisition wrapper. It does not introduce garbage collection
+or delete unowned/hash-suffixed pool files; the wrapper's existing ownership
+and retention behavior is unchanged.
 
-To inspect before any separately authorized deployment, use a scoped
-`chezmoi diff` for the refill script, unit pair, and this document. Do not run
-`chezmoi apply`, start/enable the timer, or perform a live download as part of
-review. Offline behavior is covered by `tests/test_wallpaper_hourly_refill.py`.
+## Acquisition cadence and nominal daily-new budget
+
+| Channel | Cadence | Requested images per run | Nominal daily-new budget |
+| --- | --- | ---: | ---: |
+| Bing | Daily at 09:00 | 1 landscape | 1/day |
+| Wallhaven scheduled service | Every 6 hours at minute 20 | 12 landscape + 12 portrait | Up to 48/day per orientation |
+| Wallhaven hourly top-up | Every hour at minute 35 | 2 landscape | Up to 48/day landscape |
+| Pexels | Every 12 hours at minute 50 | 8 landscape | Up to 16/day |
+
+These are requested-image budgets, not guarantees of unique published files:
+provider availability, duplicates, and the wrapper's retention/ownership rules
+can reduce the number. The landscape and portrait pools each have a 40-owned-
+file cap; oldest eligible owned files roll out under the wrapper's existing
+retention behavior. Unowned files are not collected.
+
+Pexels is also opt-in. After deployment and confirming the token is available,
+a human must enable it with:
+
+```sh
+systemctl --user enable --now ezwallpaper-acquire-pexel.timer
+```
+
+The hourly top-up can be enabled explicitly with
+`systemctl --user enable --now wallpaper-hourly-refill.timer`. No units are
+enabled or started as part of editing or reviewing these source files. Do not
+run `chezmoi apply` without separately authorized deployment.

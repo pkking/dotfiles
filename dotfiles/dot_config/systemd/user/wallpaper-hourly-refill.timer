@@ -1,10 +1,9 @@
 [Unit]
-Description=Hourly ezwallpaper pool refill
+Description=Hourly Wallhaven ezwallpaper landscape top-up
 
 [Timer]
-OnCalendar=hourly
+OnCalendar=*-*-* *:35
 Persistent=false
-RandomizedDelaySec=5m
 Unit=wallpaper-hourly-refill.service
 
 [Install]

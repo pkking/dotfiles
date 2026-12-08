@@ -1,8 +1,9 @@
 [Unit]
 Description=Acquire landscape wallpapers from Pexels
+OnFailure=ezwallpaper-acquire-failure@%n.service
 
 [Service]
-# chezmoi does not enable this unit.
+# Enable on deploy with: systemctl --user enable --now ezwallpaper-acquire-pexel.timer
 Type=oneshot
 NoNewPrivileges=true
 PrivateTmp=true
