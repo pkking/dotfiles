@@ -383,6 +383,27 @@ class AcquisitionTests(unittest.TestCase):
             acquire.perform(args)
         self.assertEqual(pages, ["1", "2", "1"])
 
+    def test_sanitized_stderr_redacts_short_credentials(self):
+        cases = [
+            ("Bearer short", "Bearer [redacted]"),
+            ("Basic dXNlcjpwYXNz", "Basic [redacted]"),
+            ("password=hunter2", "password=[redacted]"),
+            ("x-api-key: abc", "x-api-key: [redacted]"),
+            ("Cookie: sid=abc", "Cookie: [redacted]"),
+        ]
+        for diagnostic, expected in cases:
+            with self.subTest(diagnostic=diagnostic):
+                result = acquire.sanitized_stderr(diagnostic)
+                self.assertIn(expected, result)
+                self.assertNotIn(diagnostic.split()[-1], result)
+        self.assertEqual(acquire.sanitized_stderr("connection reset by peer"),
+                         "connection reset by peer")
+        self.assertEqual(acquire.sanitized_stderr("http error 429"),
+                         "http error 429")
+        for diagnostic in (None, b"", b"Bearer short"):
+            with self.subTest(diagnostic=diagnostic):
+                self.assertIsInstance(acquire.sanitized_stderr(diagnostic), str)
+
     def test_token_never_appears_in_output(self):
         secret = "DO_NOT_LEAK_TEST_TOKEN"
         token = self.root / "token"

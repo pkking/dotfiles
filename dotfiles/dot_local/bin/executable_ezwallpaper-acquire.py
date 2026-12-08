@@ -241,12 +241,18 @@ def sanitized_stderr(stderr: str | bytes | None) -> str:
         else:
             lines.append(line)
     text = "\n".join(lines)
-    text = re.sub(r"(?i)(authorization\s*[:=]\s*)(?:bearer\s+)?[^\s,;]+",
-                  r"\1[redacted]", text)
+    secret_labels = (
+        r"authorization|proxy-authorization|x-api-key|api-key|api_key|apikey|"
+        r"access_token|refresh_token|token|secret|client_secret|password|"
+        r"passwd|pwd|cookie|set-cookie"
+    )
     text = re.sub(
-        r"(?i)(authorization|token|api[_-]?key|secret)"
-        r"(\s*[:=]\s*|\s+)[^\s,;]+",
-        r"\1\2[redacted]", text)
+        rf"(?i)\b({secret_labels})(\s*[:=]\s*|\s+)"
+        r"(?:(?:bearer|basic)\s+)?[^\s,;]+",
+        r"\1\2[redacted]", text,
+    )
+    text = re.sub(r"(?i)\b(bearer|basic)\s+[^\s,;]+",
+                  r"\1 [redacted]", text)
     text = re.sub(r"\b[A-Za-z0-9_+/=-]{24,}\b", "[value redacted]", text)
     text = "".join(char if char.isprintable() or char in "\n\t" else " "
                     for char in text)
