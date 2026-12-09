@@ -17,9 +17,9 @@ Nothing under `backup/` is applied by `chezmoi apply`: `.chezmoiroot` points to 
 - Key: ed25519 `[SCA]` primary, with cv25519 `[E]` encryption subkey `CAC3406B22252E74`
 - Created 2026-12-05, expires 2028-12-04
 
-GnuPG exports secret keys without passphrase protection. The passphrase layer on the archive is therefore the only passphrase protection of the backup: if the backup passphrase is lost, the backup cannot be restored. The archive is encrypted to the age recipients configured in `dotfiles/dot_config/chezmoi/chezmoi.yaml.tmpl` at creation time; if any recipient identity is rotated, re-encrypt the backup using the creation command shape (`tar ... | gpg --symmetric ... | age -r ...`) before discarding the old identity.
+The GnuPG symmetric (archive) passphrase is the only passphrase guarding the archive layer; the secret key inside additionally carries its own passphrase protection (the same value for this backup). Losing the archive passphrase still makes the backup unrestorable. The archive is encrypted to the age recipients configured in `dotfiles/dot_config/chezmoi/chezmoi.yaml.tmpl` at creation time; if any recipient identity is rotated, re-encrypt the backup using the creation command shape (`tar ... | gpg --symmetric ... | age -r ...`) before discarding the old identity.
 
-The archive has two encryption layers: age protects the 1591-byte archive, and inside it GnuPG symmetrically encrypts a tar containing `private.asc` and `revocation.rev` with AES256, iterated-and-salted SHA512 S2K, and MDC. The secret key in `private.asc` is itself passphrase-protected (iter+salt S2K, `[v4 protected]`); this backup uses the same passphrase value for the GnuPG layer and key protection, so expect one value to be accepted at both Steps 2 and 3, though those protections can be rotated independently. The age layer's protection is independent of that passphrase.
+The archive has two encryption layers: the `.age` file on disk is 2762 bytes and decrypts to the 1591-byte inner GnuPG layer (`backup.gpg`); inside it GnuPG symmetrically encrypts a tar containing `private.asc` and `revocation.rev` with AES256, iterated-and-salted SHA512 S2K, and MDC. The secret key in `private.asc` is itself passphrase-protected (iter+salt S2K, `[v4 protected]`); this backup uses the same passphrase value for the GnuPG layer and key protection, so expect one value to be accepted at both Steps 2 and 3, though those protections can be rotated independently. The age layer's protection is independent of that passphrase.
 
 ## Prerequisites
 
@@ -45,17 +45,6 @@ Run each step separately and check its result before continuing. These commands 
 age -d -i ~/.config/chezmoi/key.txt -o /dev/null backup/gnupg/private-key-CDD9DD021DDB5943C333C9A779C5D7E0098E23F2.tar.gpg.age
 ```
 
-On tmpfs and copy-on-write filesystems, `shred` cannot guarantee physical overwrite; deleting the entire mode-700 temporary directory with `rm -rf` is the effective cleanup step.
-
-After the import, check that the restored key is protected by a passphrase. If GnuPG did not ask for one, set it with `gpg --edit-key CDD9DD021DDB5943C333C9A779C5D7E0098E23F2` and the `passwd` command.
-
-`revocation.rev` is only for a lost or compromised key. The raw `gpg --gen-revoke` output prefixes its armor header with a colon as GnuPG's anti-accident marker; remove only that leading colon on the first armor line before importing:
-
-```bash
-sed 's/^://' revocation.rev | gpg --import
-```
-
-Importing and publishing a revocation certificate is irreversible: once published, the key becomes unusable for signing and encryption. If the secret key is still available, it is better to generate a fresh revocation certificate with an explicit reason. The regression test in `scripts/test-gpg-backup-restore.sh` checks this colon-handling pipeline.
 Enter the age identity passphrase if requested. Success is exit status 0. This checks only the age layer; it does not check the backup passphrase. If age reports `no identity matched any of the recipients`, this machine's identity is not among the recipients in this backup; see [Coverage](#coverage).
 
 ### Step 1 — decrypt only the age layer
@@ -103,15 +92,11 @@ tar -xf "$restore_dir/k.tar" -C "$restore_dir"
 gpg --import "$restore_dir/private.asc"
 ```
 
-There are **two separate protected layers** in this procedure: the GnuPG-encrypted archive and the protected secret key. For this backup, the same passphrase value unlocks both, so if Step 2 already accepted a passphrase, try that same value for the import. In a real TTY, pinentry prompts for the key's passphrase during import. In a headless environment, retry with loopback pinentry and a file containing that passphrase:
+There are **two separate protected layers** in this procedure: the GnuPG-encrypted archive and the protected secret key. For this backup, the same passphrase value unlocks both, so if Step 2 already accepted a passphrase, try that same value for the import. In a real TTY, pinentry prompts for the key's passphrase during import. For headless import instructions, see [Non-interactive use](#non-interactive-use-trusted-hosts-only).
 
-```bash
-gpg --batch --pinentry-mode loopback --passphrase-file <file> --import "$restore_dir/private.asc"
-```
+Do not treat the import counters or exit status as proof of success: without the key passphrase, GnuPG may exit 0 and report `imported: 1` and `secret keys read: 1` even though the secret key was not imported. Only `gpg --list-secret-keys` showing the `sec`/`ssb` entries verifies success (Step 4).
 
-Do not treat the import counters or exit status as proof of success: without the key passphrase, GnuPG may exit 0 and report `imported: 1` and `secret keys read: 1` even though the secret key was not imported. Only `gpg --list-secret-keys` showing the `sec`/`ssb` entries verifies success (Step 4). A container or throwaway environment without a TTY can be useful for rehearsing this failure mode; mount the backup read-only.
-
-**Do not** pass `k.tar` to `gpg --import`; the tar is an archive, not OpenPGP key data. **Do not** import `revocation.rev` during a normal restore: importing it revokes the key immediately.
+**Do not** pass `k.tar` to `gpg --import`; the tar is an archive, not OpenPGP key data. **Do not** import `revocation.rev` during a normal restore: importing it revokes the key immediately; see [Revoke the key](#revoke-the-key).
 
 ### Step 4 — verify the import and passphrase protection
 
@@ -125,7 +110,7 @@ Confirm the fingerprint has both a `sec` primary key and an `ssb` encryption sub
 gpg --list-packets "$restore_dir/private.asc"
 ```
 
-The secret-key packet listing should show `iter+salt S2K` and `[v4 protected]`. As an optional additional check, an empty-passphrase loopback signing attempt should fail with `signing failed: No passphrase given` when the primary key has signing capability. This is the expected result for this backup's ed25519 `[SCA]` primary key. A certification-only primary key instead may report `signing failed: Unusable secret key`; that variant is not itself a problem.
+The secret-key packet listing should show `iter+salt S2K` and `[v4 protected]`. If GnuPG did not ask for a passphrase, set one with `gpg --edit-key CDD9DD021DDB5943C333C9A779C5D7E0098E23F2` and the `passwd` command. As an optional additional check, an empty-passphrase loopback signing attempt should fail with `signing failed: No passphrase given` when the primary key has signing capability. This is the expected result for this backup's ed25519 `[SCA]` primary key. A certification-only primary key instead may report `signing failed: Unusable secret key`; that variant is not itself a problem.
 
 Optionally mark the key ultimately trusted on this machine:
 
@@ -140,17 +125,17 @@ After verifying the import, remove the extracted secret material and plaintext a
 ```bash
 shred -u "$restore_dir/private.asc" "$restore_dir/revocation.rev" "$restore_dir/k.tar"
 rm -f "$restore_dir/backup.gpg"
-rmdir "$restore_dir"
+rm -rf "$restore_dir"
 unset restore_dir
 ```
 
-Do not leave plaintext secret material under `/tmp` (or elsewhere in the temporary restore directory). `backup.gpg` is GnuPG-encrypted, but is removed as well.
+On tmpfs and copy-on-write filesystems, `shred` cannot guarantee physical overwrite; removing the whole mode-700 directory with `rm -rf` is the effective cleanup step. Do not leave plaintext secret material under `/tmp` (or elsewhere in the temporary restore directory). `backup.gpg` is GnuPG-encrypted, but is removed as well.
 
 ## Troubleshooting
 
 | Error | Cause | Fix |
 | --- | --- | --- |
-| `gpg: decryption failed: Bad session key` during `gpg --list-packets` in Step 1 / Verify-the-backup | Expected and harmless: the backup passphrase was declined or unavailable while inspecting the packets. | No action is needed; `file` is the definitive check for the encrypted GnuPG layer. |
+| `gpg: decryption failed: Bad session key` during `gpg --list-packets` in Step 1 on `backup.gpg` / Step 4 on `private.asc` | Expected and harmless: the backup passphrase was declined or unavailable while inspecting the packets. | No action is needed; `file` is the definitive check for the encrypted GnuPG layer. |
 | `gpg: decryption failed: Bad session key` in Step 2 after entering the passphrase | A pinentry/TTY problem (see the `problem with the agent` row), or a genuinely wrong backup passphrase. | Use a real terminal, install/enable pinentry, run `export GPG_TTY=$(tty)`, then retry Step 2; verify the backup passphrase if the problem persists. |
 | `gpg: AES256.CFB encrypted data`<br>`gpg: problem with the agent: Timeout`<br>`gpg: problem with the agent: Inappropriate ioctl for device`<br>`gpg: decryption failed: Bad session key` | A TTY/pinentry failure can be misreported as a wrong backup passphrase. Common in an agent shell, script, CI, SSH without a TTY, or with `GPG_TTY` unset; a minimal image may also have no pinentry binary. | Use a real terminal, install/enable pinentry, run `export GPG_TTY=$(tty)`, then retry Step 2. |
 | `gpg: error sending to agent: Inappropriate ioctl for device`<br>`gpg: error reading 'private.asc': Inappropriate ioctl for device`<br>`gpg: import from 'private.asc' failed: Inappropriate ioctl for device` | The GPG key's own passphrase was unavailable during import. This can also appear as `No passphrase given` or `Bad passphrase`. GnuPG may still exit 0 and print `imported: 1` / `secret keys read: 1`, while importing no secret key. | Retry Step 3 in a real TTY and answer the key-passphrase prompt, or use the loopback `--passphrase-file` command there. Verify with `gpg --list-secret-keys` showing `sec`/`ssb`; do not rely on counters or exit status. |
@@ -187,12 +172,18 @@ Because one passphrase currently protects both the GnuPG layer and the secret ke
 
 ## Coverage
 
-The chezmoi configuration lists three age recipients—`debian-13@lcr-u7-3`, `popos home`, and `hk devel`—but this backup contains only two age recipient stanzas. Therefore, at most two of the three machines can decrypt this backup; verify each machine individually with:
-
-```bash
-age -d -i ~/.config/chezmoi/key.txt -o /dev/null backup/gnupg/private-key-CDD9DD021DDB5943C333C9A779C5D7E0098E23F2.tar.gpg.age
-```
+The chezmoi configuration lists three age recipients—`debian-13@lcr-u7-3`, `popos home`, and `hk devel`—but this backup contains only two age recipient stanzas. Therefore, at most two of the three machines can decrypt this backup; verify each machine individually by rerunning the Step 0 check on each machine.
 
 If a machine fails with `no identity matched any of the recipients`, re-encrypt the age layer for all intended recipients from the already-decrypted GnuPG-encrypted tar (`backup.gpg` in the restore procedure), keeping the same GnuPG passphrase-protected layer. Do not change the GnuPG passphrase layer as part of fixing age recipient coverage. When refreshing the backup from an agent-held protected key, validate the secret-key export before archiving: `gpg --export-secret-keys <FPR>` can emit a small stub (observed at 591 bytes, versus about 845–882 bytes for a genuine export) without prompting for a passphrase. Use `gpg --list-packets` to confirm the export contains `iter+salt S2K` / `[v4 protected]` packets; a suspiciously small output is a stub, not a validated secret-key backup.
 
 Keep `revocation.rev` with the backup, but use it only when intentionally revoking this key. A revocation certificate should ideally also be stored somewhere outside this repository.
+
+## Revoke the key
+
+This procedure is never part of a normal restore. `revocation.rev` is only for a lost or compromised key. The raw `gpg --gen-revoke` output prefixes its armor header with a colon as GnuPG's anti-accident marker; remove only that leading colon on the first armor line before importing:
+
+```bash
+sed 's/^://' revocation.rev | gpg --import
+```
+
+Importing and publishing a revocation certificate is irreversible: once published, the key becomes unusable for signing and encryption. If the secret key is still available, it is better to generate a fresh revocation certificate with an explicit reason. The regression test in `scripts/test-gpg-backup-restore.sh` checks this colon-handling pipeline.
