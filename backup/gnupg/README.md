@@ -107,13 +107,13 @@ Confirm the fingerprint has both a `sec` primary key and an `ssb` encryption sub
 gpg --list-packets "$restore_dir/private.asc"
 ```
 
-The secret-key packet listing should show `iter+salt S2K` and `[v4 protected]`. If GnuPG did not ask for a passphrase, set one with `gpg --edit-key CDD9DD021DDB5943C333C9A779C5D7E0098E23F2` and the `passwd` command. As an optional additional check, an empty-passphrase loopback signing attempt should fail with `signing failed: No passphrase given` when the primary key has signing capability.
+The secret-key packet listing should show `iter+salt S2K` and `[v4 protected]`. If GnuPG did not ask for a passphrase, set one with `gpg --edit-key CDD9DD021DDB5943C333C9A779C5D7E0098E23F2` and the `passwd` command. As an optional additional check, an empty-passphrase loopback signing attempt should fail with `signing failed: No passphrase given` when the primary key has signing capability. This holds only while the agent has not cached the key's passphrase; with a warm cache the signing succeeds silently and the check proves nothing.
 
 ```bash
 printf '' | gpg --batch --pinentry-mode loopback --passphrase '' --local-user CDD9DD021DDB5943C333C9A779C5D7E0098E23F2 --detach-sign --output /dev/null
 ```
 
-This is the expected result for this backup's ed25519 `[SCA]` primary key. A certification-only primary key instead may report `signing failed: Unusable secret key`; that variant is not itself a problem.
+That failure is the expected result for this backup's ed25519 `[SCA]` primary key. A certification-only primary key instead may report `signing failed: Unusable secret key`; that variant is not itself a problem.
 
 Optionally mark the key ultimately trusted on this machine:
 
