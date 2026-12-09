@@ -51,7 +51,6 @@ Create a private working directory. Keep the same shell for the following steps 
 
 ```bash
 restore_dir=$(mktemp -d)
-chmod 700 "$restore_dir"
 age -d -i ~/.config/chezmoi/key.txt -o "$restore_dir/backup.gpg" backup/gnupg/private-key-CDD9DD021DDB5943C333C9A779C5D7E0098E23F2.tar.gpg.age
 ```
 
@@ -108,7 +107,13 @@ Confirm the fingerprint has both a `sec` primary key and an `ssb` encryption sub
 gpg --list-packets "$restore_dir/private.asc"
 ```
 
-The secret-key packet listing should show `iter+salt S2K` and `[v4 protected]`. If GnuPG did not ask for a passphrase, set one with `gpg --edit-key CDD9DD021DDB5943C333C9A779C5D7E0098E23F2` and the `passwd` command. As an optional additional check, an empty-passphrase loopback signing attempt should fail with `signing failed: No passphrase given` when the primary key has signing capability. This is the expected result for this backup's ed25519 `[SCA]` primary key. A certification-only primary key instead may report `signing failed: Unusable secret key`; that variant is not itself a problem.
+The secret-key packet listing should show `iter+salt S2K` and `[v4 protected]`. If GnuPG did not ask for a passphrase, set one with `gpg --edit-key CDD9DD021DDB5943C333C9A779C5D7E0098E23F2` and the `passwd` command. As an optional additional check, an empty-passphrase loopback signing attempt should fail with `signing failed: No passphrase given` when the primary key has signing capability.
+
+```bash
+printf '' | gpg --batch --pinentry-mode loopback --passphrase '' --local-user CDD9DD021DDB5943C333C9A779C5D7E0098E23F2 --detach-sign --output /dev/null
+```
+
+This is the expected result for this backup's ed25519 `[SCA]` primary key. A certification-only primary key instead may report `signing failed: Unusable secret key`; that variant is not itself a problem.
 
 Optionally mark the key ultimately trusted on this machine:
 
@@ -129,17 +134,6 @@ unset restore_dir
 
 On tmpfs and copy-on-write filesystems, `shred` cannot guarantee physical overwrite; removing the whole mode-700 directory with `rm -rf` is the effective cleanup step. Do not leave plaintext secret material under `/tmp` (or elsewhere in the temporary restore directory). `backup.gpg` is GnuPG-encrypted, but is removed as well.
 
-## Troubleshooting
-
-| Error | Cause | Fix |
-| --- | --- | --- |
-| `gpg: decryption failed: Bad session key` during `gpg --list-packets` in Step 1 on `backup.gpg` / Step 4 on `private.asc` | The passphrase was wrong, or the agent could not prompt; deliberately declining reports `Operation cancelled`. The packet listing is still printed, but a wrong passphrase at Step 1 will fail again at Step 2. | No action is needed only if the agent could not prompt (for example, no TTY); otherwise verify the passphrase. `file` is the definitive check for the encrypted GnuPG layer. |
-| `gpg: decryption failed: Bad session key` in Step 2 after entering the passphrase | A pinentry/TTY problem (see the `problem with the agent` row), or a genuinely wrong backup passphrase. | Use a real terminal, install/enable pinentry, run `export GPG_TTY=$(tty)`, then retry Step 2; verify the backup passphrase if the problem persists. |
-| `gpg: AES256.CFB encrypted data`<br>`gpg: problem with the agent: Timeout`<br>`gpg: problem with the agent: Inappropriate ioctl for device`<br>`gpg: decryption failed: Bad session key` | A TTY/pinentry failure can be misreported as a wrong backup passphrase. Common in an agent shell, script, CI, SSH without a TTY, or with `GPG_TTY` unset; a minimal image may also have no pinentry binary. | Use a real terminal, install/enable pinentry, run `export GPG_TTY=$(tty)`, then retry Step 2. |
-| `gpg: error sending to agent: Inappropriate ioctl for device`<br>`gpg: error reading 'private.asc': Inappropriate ioctl for device`<br>`gpg: import from 'private.asc' failed: Inappropriate ioctl for device` | The GPG key's own passphrase was unavailable during import. This can also appear as `No passphrase given` or `Bad passphrase`. GnuPG may still exit 0 and print `imported: 1` / `secret keys read: 1`, while importing no secret key. | Retry Step 3 in a real TTY and answer the key-passphrase prompt, or follow [Non-interactive use](#non-interactive-use-trusted-hosts-only). Verify with `gpg --list-secret-keys` showing `sec`/`ssb`; do not rely on counters or exit status. |
-| `gpg: no valid OpenPGP data found.` | The tar archive was passed directly to `gpg --import`. | Extract the tar first and import only `private.asc` as in Step 3. |
-| `no identity matched any of the recipients` | The age identity on this machine does not match any recipient stanza in the backup. This is not a GPG backup-passphrase error. | Check the identity and recipient coverage in Step 0 and [Coverage](#coverage). |
-
 ### Non-interactive use (trusted hosts only)
 
 For scripted or agent use, GnuPG can read the backup passphrase via loopback pinentry, for example:
@@ -155,6 +149,17 @@ gpg --batch --pinentry-mode loopback --passphrase-file <file-containing-key-pass
 ```
 
 Alternatively, use `--passphrase-fd 0` and provide the relevant passphrase on standard input. These methods expose the passphrase through a process argument/environment or stdin and are for trusted hosts only. Prefer the interactive TTY procedure above where possible.
+
+## Troubleshooting
+
+| Error | Cause | Fix |
+| --- | --- | --- |
+| `gpg: decryption failed: Bad session key` during `gpg --list-packets` in Step 1 on `backup.gpg` / Step 4 on `private.asc` | The passphrase was wrong, or the agent could not prompt; deliberately declining reports `Operation cancelled`. The packet listing is still printed, but a wrong passphrase at Step 1 will fail again at Step 2. | No action is needed only if the agent could not prompt (for example, no TTY); otherwise verify the passphrase. `file` is the definitive check for the encrypted GnuPG layer. |
+| `gpg: decryption failed: Bad session key` in Step 2 after entering the passphrase | A pinentry/TTY problem (see the `problem with the agent` row), or a genuinely wrong backup passphrase. | Use a real terminal, install/enable pinentry, run `export GPG_TTY=$(tty)`, then retry Step 2; verify the backup passphrase if the problem persists. |
+| `gpg: AES256.CFB encrypted data`<br>`gpg: problem with the agent: Timeout`<br>`gpg: problem with the agent: Inappropriate ioctl for device`<br>`gpg: decryption failed: Bad session key` | A TTY/pinentry failure can be misreported as a wrong backup passphrase. Common in an agent shell, script, CI, SSH without a TTY, or with `GPG_TTY` unset; a minimal image may also have no pinentry binary. | Use a real terminal, install/enable pinentry, run `export GPG_TTY=$(tty)`, then retry Step 2. |
+| `gpg: error sending to agent: Inappropriate ioctl for device`<br>`gpg: error reading 'private.asc': Inappropriate ioctl for device`<br>`gpg: import from 'private.asc' failed: Inappropriate ioctl for device` | The GPG key's own passphrase was unavailable during import. This can also appear as `No passphrase given` or `Bad passphrase`. GnuPG may still exit 0 and print `imported: 1` / `secret keys read: 1`, while importing no secret key. | Retry Step 3 in a real TTY and answer the key-passphrase prompt, or follow [Non-interactive use](#non-interactive-use-trusted-hosts-only). Verify with `gpg --list-secret-keys` showing `sec`/`ssb`; do not rely on counters or exit status. |
+| `gpg: no valid OpenPGP data found.` | The tar archive was passed directly to `gpg --import`. | Extract the tar first and import only `private.asc` as in Step 3. |
+| `no identity matched any of the recipients` | The age identity on this machine does not match any recipient stanza in the backup. This is not a GPG backup-passphrase error. | Check the identity and recipient coverage in Step 0 and [Coverage](#coverage). |
 
 ## Verify the backup
 

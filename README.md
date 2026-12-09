@@ -37,7 +37,7 @@
 - [x] Rust: Cargo config (`~/.cargo`)
 - [x] X11: `~/.Xresources`, `~/.xinitrc`, `~/.xprofile`
 - [x] SSH & OpenClaw (private dirs)
-- [x] [GPG key backup and restore guide](backup/gnupg/README.md)
+- [GPG key backup and restore guide](backup/gnupg/README.md)
 
 ### Niri / Noctalia notes
 
@@ -95,8 +95,6 @@ nano ~/.config/chezmoi/key.txt
 chmod 600 ~/.config/chezmoi/key.txt
 ```
 
-- Restore the GPG key used for the Debian Developer application using the [GPG key backup guide](backup/gnupg/README.md).
-
 - place chezmoi age key config in `~/.config/chezmoi/chezmoi.toml`
 
 ```toml
@@ -106,6 +104,8 @@ encryption = "age"
     identity = "~/.config/chezmoi/key.txt"
     recipient = "age1..." # 你的公钥（可选配置，解密阶段主要依赖 identity）
 ```
+
+- Restore the GPG key used for the Debian Developer application using the [GPG key backup guide](backup/gnupg/README.md).
 
 - init dotfiles
 
