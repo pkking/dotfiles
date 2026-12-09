@@ -84,6 +84,85 @@ class AcquisitionTests(unittest.TestCase):
             return mock.Mock(returncode=status, stdout=text, stderr="")
         return run
 
+    def _manifest_result(self, name, content, write=True, manifest_hash=None):
+        target = self.pool / name
+        def run(command, **kwargs):
+            if write:
+                target.write_bytes(content)
+            asset = {"source": "bing", "path": str(target),
+                     "size_bytes": len(content)}
+            if manifest_hash is not None:
+                asset["sha256"] = manifest_hash
+            text = json.dumps({"schema_version": 1, "assets": [asset]})
+            return mock.Mock(returncode=0, stdout=text, stderr="")
+        return run
+
+    def test_lock_wait_retries_and_succeeds(self):
+        attempts = []
+        def flock(lock, operation):
+            attempts.append(operation)
+            if len(attempts) < 3:
+                raise BlockingIOError
+        with mock.patch.object(acquire.fcntl, "flock", side_effect=flock):
+            with mock.patch.object(acquire.time, "sleep") as sleep:
+                with mock.patch.object(acquire.subprocess, "run",
+                                       side_effect=self.fetch_result("new.jpg")):
+                    acquire.perform(self.args("--lock-timeout", "5"))
+        self.assertEqual(len(attempts), 3)
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_lock_wait_times_out_and_zero_is_immediate(self):
+        with mock.patch.object(acquire.fcntl, "flock", side_effect=BlockingIOError):
+            with mock.patch.object(acquire.time, "monotonic", side_effect=[0, 0, 2, 4]):
+                with mock.patch.object(acquire.time, "sleep") as sleep:
+                    with self.assertRaisesRegex(acquire.AcquireError,
+                                                "held the lock for 3s"):
+                        acquire.perform(self.args("--lock-timeout", "3"))
+        self.assertEqual(sleep.call_count, 2)
+        with mock.patch.object(acquire.fcntl, "flock", side_effect=BlockingIOError) as flock:
+            with self.assertRaisesRegex(acquire.AcquireError, "held the lock for 0s"):
+                acquire.perform(self.args("--lock-timeout", "0"))
+        self.assertEqual(flock.call_count, 1)
+
+    def test_lock_timeout_validation(self):
+        with self.assertRaisesRegex(acquire.AcquireError, "lock-timeout must be non-negative"):
+            acquire.perform(self.args("--lock-timeout", "-1"))
+        with self.assertRaises(SystemExit):
+            self.args("--lock-timeout", "not-an-int")
+
+    def test_preexisting_unchanged_asset_remains_unmanaged(self):
+        existing = self.pool / "same.jpg"
+        existing.write_bytes(b"asset")
+        before = existing.stat()
+        with mock.patch.object(acquire.subprocess, "run",
+                               side_effect=self._manifest_result("same.jpg", b"asset", write=False)):
+            messages = acquire.perform(self.args())
+        self.assertEqual(existing.stat().st_size, before.st_size)
+        self.assertEqual(existing.stat().st_mtime_ns, before.st_mtime_ns)
+        self.assertTrue(any("Unowned pre-existing" in message for message in messages))
+        self.assertEqual(self.state_record()["entries"], [])
+
+    def test_preexisting_changed_matching_asset_is_adopted(self):
+        existing = self.pool / "same.jpg"
+        existing.write_bytes(b"old")
+        with mock.patch.object(acquire.subprocess, "run",
+                               side_effect=self._manifest_result("same.jpg", b"asset")):
+            messages = acquire.perform(self.args())
+        self.assertTrue(any("Acquired: same.jpg" in message for message in messages))
+        self.assertEqual(self.state_record()["entries"][0]["sha256"],
+                         acquire.file_hash(existing))
+        self.assertEqual(self.state_record()["entries"][0]["size_bytes"], 5)
+
+    def test_preexisting_changed_nonmatching_asset_is_not_adopted(self):
+        existing = self.pool / "same.jpg"
+        existing.write_bytes(b"old")
+        with mock.patch.object(acquire.subprocess, "run",
+                               side_effect=self._manifest_result(
+                                   "same.jpg", b"new", manifest_hash="not-the-file-hash")):
+            messages = acquire.perform(self.args())
+        self.assertTrue(any("Unowned pre-existing" in message for message in messages))
+        self.assertEqual(self.state_record()["entries"], [])
+
     def test_duplicate_hash_is_deleted_not_recorded(self):
         existing = self.pool / "old.jpg"
         existing.write_bytes(b"same")

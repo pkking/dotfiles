@@ -4,9 +4,17 @@ The acquire wrapper retries transient child fetch failures up to three attempts,
 
 Each acquire service uses `OnFailure=ezwallpaper-acquire-failure@%n.service`. The handler emits a `WALLPAPER_ACQUIRE_FAILURE` journal line naming the failed unit and attempts `notify-send` without allowing notification failure to affect the handler.
 
-## Sandbox diagnosis
+## Proxy readiness gate
 
-A sandbox reproduction was attempted with a temporary pool and the acquire service's filesystem protections, but aborted before execution with `226/NAMESPACE`. A `ReadWritePaths=` entry pointing at a pool directory that does not exist is the likely cause; the reproduction did not establish whether read-only `$HOME` causes the Wallhaven exit.
+Each acquisition service runs a provider-specific HTTPS probe before fetching,
+with a 120-second total bound and a short per-request timeout. The tunnel uses
+fake-IP TUN routing (for example, `wallhaven.cc` resolves to `198.18.0.87` on
+link `Mihomo`), so a TCP connect can succeed while Clash/Mihomo is still
+starting and the proxy path is unusable. The gate therefore requires an actual
+HTTP response; any status, including 401/404, counts as ready, while DNS,
+connection, TLS, and request-timeout errors trigger another attempt. If no
+response arrives within 120 seconds, the pre-start check exits unsuccessfully,
+acquisition does not run, and the service follows its normal failure handling.
 
 ## Deploy
 
