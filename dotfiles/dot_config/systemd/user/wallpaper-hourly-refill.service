@@ -1,9 +1,9 @@
 [Unit]
 Description=Top up the ezwallpaper landscape pool from Wallhaven
+OnFailure=ezwallpaper-acquire-failure@%n.service
 
 [Service]
 Type=oneshot
-OnFailure=ezwallpaper-acquire-failure@%n.service
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

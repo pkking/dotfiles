@@ -29,6 +29,20 @@ def acquire_services():
                   if "@" not in path.name)
 
 
+def unit_sections(path: Path) -> dict[str, list[str]]:
+    """Parse a systemd unit into section names and their directive lines."""
+    sections: dict[str, list[str]] = {}
+    section = None
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+            sections.setdefault(section, [])
+        elif section is not None and line and not line.startswith("#"):
+            sections[section].append(line)
+    return sections
+
+
 def source_for_deployed(deployed_name: str, source_dir: Path) -> Path | None:
     """Return the chezmoi source for a deployed basename, if it exists."""
     if deployed_name.startswith(CHEZMOI_ATTRIBUTE_PREFIXES):
@@ -192,17 +206,35 @@ class AcquisitionUnitTests(unittest.TestCase):
                               read_write_paths)
 
     def test_failure_notification_is_wired_and_best_effort(self):
-        for service in acquire_services():
-            with self.subTest(service=service.name):
+        for filename in (
+            "ezwallpaper-acquire-bing.service",
+            "ezwallpaper-acquire-wallhaven.service",
+            "ezwallpaper-acquire-pexel.service",
+            "wallpaper-hourly-refill.service",
+        ):
+            with self.subTest(service=filename):
                 self.assertIn(
                     "OnFailure=ezwallpaper-acquire-failure@%n.service",
-                    service.read_text().splitlines(),
+                    unit_sections(UNIT_DIR / filename).get("Unit", []),
                 )
         handler = UNIT_DIR / "ezwallpaper-acquire-failure@.service"
         text = handler.read_text()
         self.assertIn("WALLPAPER_ACQUIRE_FAILURE unit=%i", text)
         self.assertIn("notify-send", text)
         self.assertIn("|| true", text)
+
+    def test_hourly_refill_checks_binary_before_network_gate(self):
+        service = UNIT_DIR / "wallpaper-hourly-refill.service"
+        pre_starts = [line for line in unit_sections(service).get("Service", [])
+                      if line.startswith("ExecStartPre=")]
+        self.assertEqual(
+            pre_starts,
+            [
+                "ExecStartPre=/usr/bin/test -x %h/.local/bin/ezwallpaper",
+                "ExecStartPre=/usr/bin/python3 %h/.local/bin/ezwallpaper-network-wait.py "
+                "--target wallhaven",
+            ],
+        )
 
     def test_acquire_services_preserve_sandbox_contract(self):
         for service in acquire_services():
