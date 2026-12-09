@@ -15,9 +15,12 @@ reviewing the local setup and token availability.
 | `ezwallpaper-acquire-pexel.timer` | Every 12 hours at minute 50; persistent; opt-in | Pexels, 8 landscape images | `~/.local/share/wallpapers/ezwallpaper-mocha/landscape` |
 
 The Wallhaven scheduled service runs both orientations sequentially. The hourly
-top-up uses the same provider but only adds landscape images. All channels
-write to the live, non-recursive Mocha pools. The hourly channel replaces a
-legacy Bing refill that duplicated the daily Bing image, wrote into an unscanned
+top-up uses the same provider but only adds landscape images. Before each
+acquisition, a provider-specific HTTPS readiness probe waits up to 120 seconds
+for an HTTP response from that provider; an HTTP error status still confirms
+reachability. All channels write to the live, non-recursive Mocha pools. The
+hourly channel replaces a legacy Bing refill that duplicated the daily Bing
+image, wrote into an unscanned
 pool, and permanently jammed at its owned-file cap. See
 [`wallpaper-hourly-refill.md`](wallpaper-hourly-refill.md) for its requested
 image budget and enable instructions.
@@ -57,7 +60,9 @@ SHA-256. If its content no longer matches, the file is released from ownership
 rather than deleted, so user re-authored files are never pruned. Each deletion
 and release is reported. State corruption or a failed fetch/invalid manifest
 fails closed before retention pruning. A single state lock prevents acquisition
-runs from interleaving.
+runs from interleaving. The wrapper waits up to `--lock-timeout` (default 90
+seconds) for that lock. It also adopts a file written by the client during the
+run when its size and mtime changed and its hash matches the manifest.
 
 Retention is per pool, not per provider: the landscape pool is shared by Bing,
 Wallhaven, and Pexels, so Wallhaven and Pexels can prune oldest eligible owned

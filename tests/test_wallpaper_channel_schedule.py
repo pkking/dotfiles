@@ -96,9 +96,15 @@ class WallpaperChannelScheduleTest(unittest.TestCase):
             refill["ReadWritePaths"],
             "%h/.local/share/wallpapers/ezwallpaper-mocha/landscape",
         )
+        refill_pre_starts = refill["ExecStartPre"].splitlines()
         self.assertEqual(
-            refill["ExecStartPre"],
+            refill_pre_starts[0],
             "/usr/bin/test -x %h/.local/bin/ezwallpaper",
+        )
+        self.assertEqual(
+            refill_pre_starts[1],
+            "/usr/bin/python3 %h/.local/bin/ezwallpaper-network-wait.py "
+            "--target wallhaven",
         )
 
     def test_retired_refill_files_are_absent(self) -> None:

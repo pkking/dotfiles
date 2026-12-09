@@ -1,8 +1,12 @@
 """Regression tests for acquisition systemd unit paths and state sandboxing."""
+import importlib.util
 from pathlib import Path
 import re
+import ssl
 import tempfile
 import unittest
+from unittest import mock
+import urllib.error
 
 REPO = Path(__file__).parents[1]
 UNIT_DIR = REPO / "dotfiles/dot_config/systemd/user"
@@ -42,7 +46,63 @@ def source_for_deployed(deployed_name: str, source_dir: Path) -> Path | None:
     return None
 
 
+NETWORK_WAIT_PATH = SOURCE_BIN_DIR / "executable_ezwallpaper-network-wait.py"
+NETWORK_WAIT_SPEC = importlib.util.spec_from_file_location(
+    "ezwallpaper_network_wait", NETWORK_WAIT_PATH
+)
+assert NETWORK_WAIT_SPEC is not None and NETWORK_WAIT_SPEC.loader is not None
+NETWORK_WAIT = importlib.util.module_from_spec(NETWORK_WAIT_SPEC)
+NETWORK_WAIT_SPEC.loader.exec_module(NETWORK_WAIT)
+
+
 class AcquisitionUnitTests(unittest.TestCase):
+    def test_proxy_readiness_gate_is_wired_and_ordered(self):
+        expected_targets = {
+            "ezwallpaper-acquire-wallhaven.service": "wallhaven",
+            "ezwallpaper-acquire-pexel.service": "pexel",
+            "ezwallpaper-acquire-bing.service": "bing",
+            "wallpaper-hourly-refill.service": "wallhaven",
+        }
+        for filename, target in expected_targets.items():
+            with self.subTest(service=filename):
+                lines = (UNIT_DIR / filename).read_text().splitlines()
+                pre_starts = [line for line in lines
+                              if line.startswith("ExecStartPre=")]
+                self.assertEqual(
+                    pre_starts[0],
+                    "ExecStartPre=/usr/bin/test -x %h/.local/bin/ezwallpaper",
+                )
+                self.assertEqual(
+                    pre_starts[1],
+                    "ExecStartPre=/usr/bin/python3 %h/.local/bin/ezwallpaper-network-wait.py "
+                    f"--target {target}",
+                )
+                self.assertEqual(len(pre_starts), 2)
+
+    def test_probe_classifies_http_responses_and_network_failures(self):
+        url = NETWORK_WAIT.TARGET_URLS["wallhaven"]
+        with mock.patch.object(
+            NETWORK_WAIT.urllib.request, "build_opener"
+        ) as build_opener:
+            opener = build_opener.return_value
+            opener.open.return_value.__enter__.return_value.status = 200
+            self.assertTrue(NETWORK_WAIT.probe_once(url, 1))
+            self.assertIsInstance(
+                build_opener.call_args.args[0], NETWORK_WAIT.NoRedirectHandler
+            )
+            opener.open.side_effect = urllib.error.HTTPError(
+                url, 302, "Found", {"Location": "https://redirect.example/"}, None
+            )
+            self.assertTrue(NETWORK_WAIT.probe_once(url, 1))
+            opener.open.side_effect = urllib.error.HTTPError(
+                url, 401, "Unauthorized", {}, None
+            )
+            self.assertTrue(NETWORK_WAIT.probe_once(url, 1))
+            opener.open.side_effect = urllib.error.URLError("name resolution failed")
+            self.assertFalse(NETWORK_WAIT.probe_once(url, 1))
+            opener.open.side_effect = ssl.SSLError("TLS handshake failed")
+            self.assertFalse(NETWORK_WAIT.probe_once(url, 1))
+
     def test_bin_exec_paths_map_to_chezmoi_sources(self):
         services = acquire_services()
         self.assertTrue(services)
