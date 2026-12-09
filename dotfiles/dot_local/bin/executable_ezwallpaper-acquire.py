@@ -49,6 +49,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--resolution")
     parser.add_argument("--token-file", type=Path)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--lock-timeout", type=int, default=90)
     parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY,
                         help=argparse.SUPPRESS)
     return parser.parse_args(argv)
@@ -58,6 +59,8 @@ def validate_args(args: argparse.Namespace) -> None:
     """Validate provider limits and reject irrelevant provider options."""
     limits = {"bing": (1, 8), "wallhaven": (1, 48), "pexel": (1, 64)}
     low, high = limits[args.backend]
+    if args.lock_timeout < 0:
+        raise AcquireError("lock-timeout must be non-negative")
     if not low <= args.count <= high:
         raise AcquireError(f"count must be between {low} and {high}")
     for value, label in ((args.keep, "keep"), (args.max_bytes, "max-bytes"),
@@ -397,7 +400,22 @@ def perform(args: argparse.Namespace) -> list[str]:
     lock_path = STATE_DIR / "lock"
     with lock_path.open("a", encoding="utf-8") as lock:
         os.chmod(lock_path, 0o600)
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        deadline = time.monotonic() + args.lock_timeout
+        waited = False
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if not waited:
+                    print("Waiting for acquisition lock", file=sys.stderr)
+                    waited = True
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise AcquireError(
+                        f"another acquisition held the lock for {args.lock_timeout}s"
+                    ) from None
+                time.sleep(min(2, remaining))
         state = load_state(state_file)
         pool_key = str(pool)
         record = state["pools"].setdefault(pool_key, {"entries": [], "pages": {}})
@@ -440,8 +458,16 @@ def perform(args: argparse.Namespace) -> list[str]:
             previous = next((item for item in entries
                              if isinstance(item, dict) and item.get("name") == path.name), None)
             if path.name in before and previous is None:
-                output.append(f"Unowned pre-existing file left unmanaged: {path.name}")
-                continue
+                try:
+                    info = path.lstat()
+                except FileNotFoundError:
+                    raise AcquireError("manifest asset disappeared during publish") from None
+                changed_during_run = (info.st_size, info.st_mtime_ns) != before[path.name]
+                manifest_hash = asset.get("sha256")
+                matches_manifest = manifest_hash is None or manifest_hash == digest
+                if not changed_during_run or not matches_manifest:
+                    output.append(f"Unowned pre-existing file left unmanaged: {path.name}")
+                    continue
             if previous is not None:
                 entries.remove(previous)
             entry = {"name": path.name, "sha256": digest,
