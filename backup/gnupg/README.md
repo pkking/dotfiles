@@ -181,8 +181,7 @@ This non-destructive check writes the decrypted GnuPG layer only to `/dev/null`:
 age -d -i ~/.config/chezmoi/key.txt backup/gnupg/private-key-CDD9DD021DDB5943C333C9A779C5D7E0098E23F2.tar.gpg.age | gpg --decrypt >/dev/null
 ```
 
-This asks for the backup passphrase. It succeeds when the age identity of the machine and the backup passphrase both still work. The encrypted archive contents (`private.asc` and `revocation.rev`) cannot be listed or verified without the GPG passphrase: age-layer decryption and opening the GPG layer are separate checks, and only the latter proves the tar contents are intact. It does not import or validate the key; run it in a real TTY with pinentry available.
-It proves only that this age identity can decrypt the age layer and that the supplied backup passphrase can decrypt the GnuPG layer. It does not import or validate the key. Run it in a real TTY with pinentry available.
+This asks for the backup passphrase. Success proves that this age identity can decrypt the age layer and the supplied passphrase can decrypt the GnuPG layer. The encrypted archive contents (`private.asc` and `revocation.rev`) cannot be listed or verified without the GPG passphrase, so age-layer decryption and opening the GPG layer are separate checks; only the latter proves the tar contents are intact. It does not import or validate the key; run it in a real TTY with pinentry available.
 
 Because one passphrase currently protects both the GnuPG layer and the secret key, a leaked passphrase opens both. When rotating, re-encrypt the GnuPG layer with a passphrase different from the secret key's own; the age layer's protection is independent of both.
 
