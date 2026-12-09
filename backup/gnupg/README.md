@@ -17,9 +17,7 @@ Nothing under `backup/` is applied by `chezmoi apply`: `.chezmoiroot` points to 
 - Key: ed25519 `[SCA]` primary, with cv25519 `[E]` encryption subkey `CAC3406B22252E74`
 - Created 2026-12-05, expires 2028-12-04
 
-The GnuPG symmetric (archive) passphrase is the only passphrase guarding the archive layer; the secret key inside additionally carries its own passphrase protection (the same value for this backup). Losing the archive passphrase still makes the backup unrestorable. The archive is encrypted to the age recipients configured in `dotfiles/dot_config/chezmoi/chezmoi.yaml.tmpl` at creation time; if any recipient identity is rotated, re-encrypt the backup using the creation command shape (`tar ... | gpg --symmetric ... | age -r ...`) before discarding the old identity.
-
-The archive has two encryption layers: the `.age` file on disk is 2762 bytes and decrypts to the 1591-byte inner GnuPG layer (`backup.gpg`); inside it GnuPG symmetrically encrypts a tar containing `private.asc` and `revocation.rev` with AES256, iterated-and-salted SHA512 S2K, and MDC. The secret key in `private.asc` is itself passphrase-protected (iter+salt S2K, `[v4 protected]`); this backup uses the same passphrase value for the GnuPG layer and key protection, so expect one value to be accepted at both Steps 2 and 3, though those protections can be rotated independently. The age layer's protection is independent of that passphrase.
+The archive has two encryption layers: the `.age` file on disk is 2762 bytes and decrypts to the 1591-byte inner GnuPG layer (`backup.gpg`); inside it GnuPG symmetrically encrypts a tar containing `private.asc` and `revocation.rev` with AES256, iterated-and-salted SHA512 S2K, and MDC. The secret key in `private.asc` is itself passphrase-protected (iter+salt S2K, `[v4 protected]`); this backup uses the same passphrase value for both protections, so expect it at Steps 2 and 3, though they can be rotated independently. The age layer's protection is independent of that passphrase. Losing the archive passphrase makes the backup unrestorable. Age recipients are fixed at creation time from `dotfiles/dot_config/chezmoi/chezmoi.yaml.tmpl`; if rotating a recipient identity, re-encrypt per [Coverage](#coverage) before discarding the old identity.
 
 ## Prerequisites
 
@@ -33,7 +31,7 @@ The archive has two encryption layers: the `.age` file on disk is 2762 bytes and
   ```
 
 - The machine's age identity at `~/.config/chezmoi/key.txt`.
-- The passphrase used by this backup for both the GnuPG layer and the protected secret key; the same value is needed to decrypt the archive and import the key.
+- The backup passphrase (used at both Steps 2 and 3; see above).
 
 ## Restore on a new machine
 
@@ -69,7 +67,7 @@ As an optional secondary check, inspect the packet listing:
 gpg --list-packets "$restore_dir/backup.gpg"
 ```
 
-This command needs the backup passphrase to descend into the packets. Cancelling the pinentry prompt is fine; the packet listing is still printed. `gpg: decryption failed: Bad session key` during this inspection is expected and harmless — it is not the failure described in Step 2. The listing should identify `symkey enc packet` / `symmetric key encrypted data` and AES256. The file is the GnuPG-encrypted tar; do not import it as a key.
+This command may prompt for the backup passphrase to descend into the packets. A `Bad session key` means the passphrase was wrong or the agent could not prompt (for example, without a TTY); deliberately declining the prompt reports `Operation cancelled`. The packet listing is still printed, but a wrong passphrase will fail again at Step 2. The listing should identify `symkey enc packet` / `symmetric key encrypted data` and AES256. The file is the GnuPG-encrypted tar; do not import it as a key.
 
 ### Step 2 — decrypt the GnuPG symmetric layer
 
@@ -135,10 +133,10 @@ On tmpfs and copy-on-write filesystems, `shred` cannot guarantee physical overwr
 
 | Error | Cause | Fix |
 | --- | --- | --- |
-| `gpg: decryption failed: Bad session key` during `gpg --list-packets` in Step 1 on `backup.gpg` / Step 4 on `private.asc` | Expected and harmless: the backup passphrase was declined or unavailable while inspecting the packets. | No action is needed; `file` is the definitive check for the encrypted GnuPG layer. |
+| `gpg: decryption failed: Bad session key` during `gpg --list-packets` in Step 1 on `backup.gpg` / Step 4 on `private.asc` | The passphrase was wrong, or the agent could not prompt; deliberately declining reports `Operation cancelled`. The packet listing is still printed, but a wrong passphrase will fail again at Step 2. | No action is needed only if you deliberately declined the prompt or the agent could not prompt; otherwise verify the passphrase. `file` is the definitive check for the encrypted GnuPG layer. |
 | `gpg: decryption failed: Bad session key` in Step 2 after entering the passphrase | A pinentry/TTY problem (see the `problem with the agent` row), or a genuinely wrong backup passphrase. | Use a real terminal, install/enable pinentry, run `export GPG_TTY=$(tty)`, then retry Step 2; verify the backup passphrase if the problem persists. |
 | `gpg: AES256.CFB encrypted data`<br>`gpg: problem with the agent: Timeout`<br>`gpg: problem with the agent: Inappropriate ioctl for device`<br>`gpg: decryption failed: Bad session key` | A TTY/pinentry failure can be misreported as a wrong backup passphrase. Common in an agent shell, script, CI, SSH without a TTY, or with `GPG_TTY` unset; a minimal image may also have no pinentry binary. | Use a real terminal, install/enable pinentry, run `export GPG_TTY=$(tty)`, then retry Step 2. |
-| `gpg: error sending to agent: Inappropriate ioctl for device`<br>`gpg: error reading 'private.asc': Inappropriate ioctl for device`<br>`gpg: import from 'private.asc' failed: Inappropriate ioctl for device` | The GPG key's own passphrase was unavailable during import. This can also appear as `No passphrase given` or `Bad passphrase`. GnuPG may still exit 0 and print `imported: 1` / `secret keys read: 1`, while importing no secret key. | Retry Step 3 in a real TTY and answer the key-passphrase prompt, or use the loopback `--passphrase-file` command there. Verify with `gpg --list-secret-keys` showing `sec`/`ssb`; do not rely on counters or exit status. |
+| `gpg: error sending to agent: Inappropriate ioctl for device`<br>`gpg: error reading 'private.asc': Inappropriate ioctl for device`<br>`gpg: import from 'private.asc' failed: Inappropriate ioctl for device` | The GPG key's own passphrase was unavailable during import. This can also appear as `No passphrase given` or `Bad passphrase`. GnuPG may still exit 0 and print `imported: 1` / `secret keys read: 1`, while importing no secret key. | Retry Step 3 in a real TTY and answer the key-passphrase prompt, or follow [Non-interactive use](#non-interactive-use-trusted-hosts-only). Verify with `gpg --list-secret-keys` showing `sec`/`ssb`; do not rely on counters or exit status. |
 | `gpg: no valid OpenPGP data found.` | The tar archive was passed directly to `gpg --import`. | Extract the tar first and import only `private.asc` as in Step 3. |
 | `no identity matched any of the recipients` | The age identity on this machine does not match any recipient stanza in the backup. This is not a GPG backup-passphrase error. | Check the identity and recipient coverage in Step 0 and [Coverage](#coverage). |
 
@@ -166,9 +164,7 @@ This non-destructive check writes the decrypted GnuPG layer only to `/dev/null`:
 age -d -i ~/.config/chezmoi/key.txt backup/gnupg/private-key-CDD9DD021DDB5943C333C9A779C5D7E0098E23F2.tar.gpg.age | gpg --decrypt >/dev/null
 ```
 
-This asks for the backup passphrase. Success proves that this age identity can decrypt the age layer and the supplied passphrase can decrypt the GnuPG layer. The encrypted archive contents (`private.asc` and `revocation.rev`) cannot be listed or verified without the GPG passphrase, so age-layer decryption and opening the GPG layer are separate checks; only the latter proves the tar contents are intact. It does not import or validate the key; run it in a real TTY with pinentry available.
-
-Because one passphrase currently protects both the GnuPG layer and the secret key, a leaked passphrase opens both. When rotating, re-encrypt the GnuPG layer with a passphrase different from the secret key's own; the age layer's protection is independent of both.
+This asks for the backup passphrase. Success proves that this age identity can decrypt the age layer and the supplied passphrase can decrypt the GnuPG layer. The encrypted archive contents (`private.asc` and `revocation.rev`) cannot be listed or verified without the GPG passphrase, so age-layer decryption and opening the GPG layer are separate checks; only the latter proves the tar contents are intact. It does not import or validate the key; run it in a real TTY with pinentry available. As noted above, this backup currently uses the same passphrase for the GnuPG layer and secret key; when rotating, use a different GnuPG passphrase.
 
 ## Coverage
 
