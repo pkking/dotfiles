@@ -205,6 +205,27 @@ class AcquisitionUnitTests(unittest.TestCase):
                 self.assertIn("%h/.local/share/wallpapers/ezwallpaper-mocha/portrait",
                               read_write_paths)
 
+    def test_bulk_and_small_channel_budgets(self):
+        expected = {
+            "ezwallpaper-acquire-wallhaven.service": (2, True),
+            "ezwallpaper-acquire-pexel.service": (1, True),
+            "wallpaper-hourly-refill.service": (1, False),
+            "ezwallpaper-acquire-bing.service": (1, False),
+        }
+        for filename, (expected_count, has_bulk_budgets) in expected.items():
+            with self.subTest(service=filename):
+                commands = unit_sections(UNIT_DIR / filename).get("Service", [])
+                exec_starts = [line.partition("=")[2] for line in commands
+                               if line.startswith("ExecStart=")]
+                self.assertEqual(len(exec_starts), expected_count)
+                for command in exec_starts:
+                    if has_bulk_budgets:
+                        self.assertRegex(command, r"(?:^|\s)--fetch-budget 600(?:\s|$)")
+                        self.assertRegex(command, r"(?:^|\s)--lock-timeout 300(?:\s|$)")
+                    else:
+                        self.assertNotRegex(command, r"(?:^|\s)--fetch-budget(?:\s|$)")
+                        self.assertNotRegex(command, r"(?:^|\s)--lock-timeout(?:\s|$)")
+
     def test_failure_notification_is_wired_and_best_effort(self):
         for filename in (
             "ezwallpaper-acquire-bing.service",

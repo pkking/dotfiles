@@ -15,5 +15,5 @@ UMask=0077
 ExecStartPre=/usr/bin/test -x %h/.local/bin/ezwallpaper
 ExecStartPre=/usr/bin/python3 %h/.local/bin/ezwallpaper-network-wait.py --target wallhaven
 # In a oneshot unit, a failing ExecStart stops the remaining ones, so the whole run is retried on the next 6-hour cycle. This is intentional: fail visibly and keep the wrapper's single global lock.
-ExecStart=%h/.local/bin/ezwallpaper-acquire.py --backend wallhaven --dir %h/.local/share/wallpapers/ezwallpaper-mocha/landscape --count 12 --query nature --orientation landscape --cycle-pages 20 --keep 40 --max-bytes 300000000
-ExecStart=%h/.local/bin/ezwallpaper-acquire.py --backend wallhaven --dir %h/.local/share/wallpapers/ezwallpaper-mocha/portrait --count 12 --orientation portrait --cycle-pages 20 --keep 40 --max-bytes 300000000
+ExecStart=%h/.local/bin/ezwallpaper-acquire.py --backend wallhaven --dir %h/.local/share/wallpapers/ezwallpaper-mocha/landscape --count 12 --query nature --orientation landscape --cycle-pages 20 --keep 40 --max-bytes 300000000 --fetch-budget 600 --lock-timeout 300
+ExecStart=%h/.local/bin/ezwallpaper-acquire.py --backend wallhaven --dir %h/.local/share/wallpapers/ezwallpaper-mocha/portrait --count 12 --orientation portrait --cycle-pages 20 --keep 40 --max-bytes 300000000 --fetch-budget 600 --lock-timeout 300

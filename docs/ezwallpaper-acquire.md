@@ -14,9 +14,12 @@ reviewing the local setup and token availability.
 | `wallpaper-hourly-refill.timer` | Hourly at minute 35; not persistent | Wallhaven, 2 landscape images | `~/.local/share/wallpapers/ezwallpaper-mocha/landscape` |
 | `ezwallpaper-acquire-pexel.timer` | Every 12 hours at minute 50; persistent; opt-in | Pexels, 8 landscape images | `~/.local/share/wallpapers/ezwallpaper-mocha/landscape` |
 
-The Wallhaven scheduled service runs both orientations sequentially. The hourly
-top-up uses the same provider but only adds landscape images. Before each
-acquisition, a provider-specific HTTPS readiness probe waits up to 120 seconds
+The Wallhaven scheduled service runs both orientations sequentially; portrait
+acquisition depends entirely on this bulk unit. The bulk Wallhaven and Pexels
+units use a 600-second fetch budget and wait up to 300 seconds for the shared
+acquisition lock. The hourly top-up and Bing keep the defaults: 180 seconds for
+fetches and 90 seconds for the lock. Before each acquisition, a provider-specific
+HTTPS readiness probe waits up to 120 seconds
 for an HTTP response from that provider; an HTTP error status still confirms
 reachability. All channels write to the live, non-recursive Mocha pools. The
 hourly channel replaces a legacy Bing refill that duplicated the daily Bing
