@@ -15,4 +15,4 @@ UMask=0077
 ExecCondition=/usr/bin/test -f %h/.config/ezwallpaper/pexels.token
 ExecStartPre=/usr/bin/test -x %h/.local/bin/ezwallpaper
 ExecStartPre=/usr/bin/python3 %h/.local/bin/ezwallpaper-network-wait.py --target pexel
-ExecStart=%h/.local/bin/ezwallpaper-acquire.py --backend pexel --dir %h/.local/share/wallpapers/ezwallpaper-mocha/landscape --count 8 --orientation landscape --cycle-pages 20 --token-file %h/.config/ezwallpaper/pexels.token --keep 40 --max-bytes 300000000
+ExecStart=%h/.local/bin/ezwallpaper-acquire.py --backend pexel --dir %h/.local/share/wallpapers/ezwallpaper-mocha/landscape --count 8 --orientation landscape --cycle-pages 20 --token-file %h/.config/ezwallpaper/pexels.token --keep 40 --max-bytes 300000000 --fetch-budget 600 --lock-timeout 300
