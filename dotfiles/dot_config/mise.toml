@@ -50,6 +50,17 @@ run = [
     "mise install -y"
 ]
 
+[tasks.sync-ext]
+description = "同步 skillshare 目标并更新 Pi 扩展"
+run = """
+#!/bin/sh
+skillshare update --all || echo "sync-ext: skillshare update failed; continuing"
+skillshare sync --all
+pi update --extensions
+chezmoi re-add ~/.pi/agent/settings.json
+git -C ~/.local/share/chezmoi status --short
+"""
+
 [tasks.cc]
 description = "Inject Bitwarden secret and launch claude code"
 # 1. 检查 Bitwarden 是否解锁

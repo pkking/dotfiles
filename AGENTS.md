@@ -89,6 +89,7 @@ chezmoi add --encrypt <p> # Add encrypted file
 
 mise install              # Install all managed tools
 mise run bootstrap        # Bootstrap environment (languages first, then tools)
+mise run sync-ext        # Sync skillshare targets + update pi extensions + re-add pi settings
 mise run cc               # Launch Claude Code (with BW secrets)
 mise run oc               # Launch OpenCode (with BW secrets)
 mise run ocacp            # Launch OpenCode ACP mode (stdio-to-ws bridge, with BW secrets)
