@@ -1,0 +1,3 @@
+# Local py_compile/bytecode junk must never be deployed into $HOME; nested paths need **/.
+**/__pycache__
+**/*.pyc
