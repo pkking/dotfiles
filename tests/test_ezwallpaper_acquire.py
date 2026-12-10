@@ -130,6 +130,33 @@ class AcquisitionTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.args("--lock-timeout", "not-an-int")
 
+    def test_fetch_budget_defaults_to_180_and_sets_attempt_timeout(self):
+        cases = (((), 180, 180), (("--fetch-budget", "600"), 600, 600),
+                 (("--fetch-budget", "900"), 900, 600))
+        for options, budget, attempt_timeout in cases:
+            with self.subTest(options=options):
+                args = self.args(*options)
+                self.assertEqual(args.fetch_budget, budget)
+                with mock.patch.object(acquire.time, "monotonic", return_value=0):
+                    with mock.patch.object(
+                            acquire.subprocess, "run",
+                            side_effect=self.fetch_result("budget.jpg")) as runner:
+                        acquire.perform(args)
+                self.assertEqual(runner.call_args.kwargs["timeout"], attempt_timeout)
+                for path in self.pool.iterdir():
+                    path.unlink()
+                import shutil
+                shutil.rmtree(self.state)
+
+    def test_fetch_budget_validation(self):
+        for value in ("0", "-1"):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(acquire.AcquireError,
+                                            "fetch-budget must be positive"):
+                    acquire.perform(self.args("--fetch-budget", value))
+        with self.assertRaises(SystemExit):
+            self.args("--fetch-budget", "abc")
+
     def test_preexisting_unchanged_asset_remains_unmanaged(self):
         existing = self.pool / "same.jpg"
         existing.write_bytes(b"asset")
@@ -386,7 +413,7 @@ class AcquisitionTests(unittest.TestCase):
 
         with mock.patch.object(acquire.subprocess, "run", side_effect=publish_then_fail):
             with self.assertRaisesRegex(acquire.AcquireError, "partial publish"):
-                acquire.perform(self.args())
+                acquire.perform(self.args("--fetch-budget", "600"))
         self.assertEqual(len(calls), 1)
 
     def test_validation_error_does_not_retry(self):
@@ -458,11 +485,14 @@ class AcquisitionTests(unittest.TestCase):
         with mock.patch.object(acquire.subprocess, "run",
                                side_effect=AssertionError("binary invoked")):
             with mock.patch("builtins.print") as printer:
-                acquire.perform(self.args("--dry-run", "--keep", "1"))
+                acquire.perform(self.args("--dry-run", "--keep", "1",
+                                      "--fetch-budget", "600"))
         self.assertEqual({path.name: path.read_bytes() for path in self.pool.iterdir()},
                          before)
         self.assertFalse(self.state.exists())
-        self.assertIn("Planned command", " ".join(str(c) for c in printer.call_args_list))
+        output = " ".join(str(c) for c in printer.call_args_list)
+        self.assertIn("Planned command", output)
+        self.assertIn("Fetch retry budget: 600s", output)
 
     def test_page_cycle_advances_and_wraps(self):
         args = acquire.parse_args([

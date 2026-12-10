@@ -50,6 +50,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--token-file", type=Path)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--lock-timeout", type=int, default=90)
+    parser.add_argument("--fetch-budget", type=int,
+                        default=int(FETCH_RETRY_BUDGET_SECONDS))
     parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY,
                         help=argparse.SUPPRESS)
     return parser.parse_args(argv)
@@ -61,6 +63,8 @@ def validate_args(args: argparse.Namespace) -> None:
     low, high = limits[args.backend]
     if args.lock_timeout < 0:
         raise AcquireError("lock-timeout must be non-negative")
+    if args.fetch_budget < 1:
+        raise AcquireError("fetch-budget must be positive")
     if not low <= args.count <= high:
         raise AcquireError(f"count must be between {low} and {high}")
     for value, label in ((args.keep, "keep"), (args.max_bytes, "max-bytes"),
@@ -299,13 +303,15 @@ def is_configuration_failure(stderr: str | bytes | None) -> bool:
 
 def fetch_with_retries(
         command: list[str], pool: Path,
-        before: dict[str, tuple[int, int]]) -> subprocess.CompletedProcess[str]:
+        before: dict[str, tuple[int, int]],
+        budget_seconds: int) -> subprocess.CompletedProcess[str]:
     """Run the fetch with bounded retries for transient child failures.
 
     Args:
         command: Validated ezwallpaper command.
         pool: Destination pool used to detect partial publication.
         before: Pool snapshot taken before the first fetch attempt.
+        budget_seconds: Total retry deadline budget for this invocation.
 
     Returns:
         The successful child process result.
@@ -313,7 +319,7 @@ def fetch_with_retries(
     Raises:
         AcquireError: If all attempts fail, timing out or partially publishing.
     """
-    deadline = time.monotonic() + FETCH_RETRY_BUDGET_SECONDS
+    deadline = time.monotonic() + budget_seconds
     last_status = "unknown"
     last_timeout = False
     last_stderr: str | bytes | None = None
@@ -386,6 +392,7 @@ def perform(args: argparse.Namespace) -> list[str]:
             page = int(record.get("pages", {}).get(args.backend, 1))
             if not 1 <= page <= args.cycle_pages:
                 page = 1
+        print(f"Fetch retry budget: {args.fetch_budget}s")
         print("Planned command: " + shlex.join(command_for(args, page)))
         released = []
         deletions = retention_plan(pool, record.get("entries", []),
@@ -439,7 +446,7 @@ def perform(args: argparse.Namespace) -> list[str]:
                     page = 1
         command = command_for(args, page)
         before = snapshot(pool)
-        result = fetch_with_retries(command, pool, before)
+        result = fetch_with_retries(command, pool, before, args.fetch_budget)
         assets = manifest_assets(result.stdout, pool)
 
         known_hashes = {item.get("sha256") for item in entries
