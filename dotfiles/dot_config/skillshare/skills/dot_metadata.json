@@ -234,6 +234,60 @@
         "agents/openai.yaml": "sha256:edebc9e4fcfe102114012575eaa9600b9b5fd08c311664f389c36e7bc717740f"
       }
     },
+    "darwin-skill": {
+      "source": "github.com/alchaincyf/darwin-skill",
+      "type": "github",
+      "installed_at": "2026-12-16T10:07:13.567041257+08:00",
+      "repo_url": "https://github.com/alchaincyf/darwin-skill.git",
+      "version": "92669bd",
+      "commit": "92669bde044441ad025b7ea223ae5523b84642b9",
+      "file_hashes": {
+        ".gitignore": "sha256:9e69ffee1b0e4516ba8eea5da2c6702107a330ade6575dbbc2425979b4f804bb",
+        "LICENSE": "sha256:0d42df9f8e8f49debfe0b33187a2f9d6fe78b6c376a299c1dad681c796e9b202",
+        "README.md": "sha256:8cc51cd3c58f57722222a20df007491c8af8cf00dd8c7df9a8e91ab2b9ccbe5d",
+        "README_EN.md": "sha256:eca2725a2d50b2155cf7c1017f2e3bd2b8facf17ddcc3cf18fc259dfa4d11c16",
+        "SKILL.md": "sha256:d695eb7a1532715cbc51166fb3734b6bbd589b328bd4431b59ae8880efbcd4a2",
+        "_archive/chart-ratchet-en.html": "sha256:4db6b06a99784d649c262b15cc44455c0ddb6cfcf419302f9e256c3f71ba9ac8",
+        "_archive/chart-ratchet-en.png": "sha256:373e0ff38ceebcad435421816cc521ffe48da7f2de2224a3dc504124118e325d",
+        "_archive/chart-ratchet.html": "sha256:383afd3ad5f8fe5377a56f2b11d13c0b3945e187a17c9e43158985f569309ded",
+        "_archive/chart-ratchet.png": "sha256:f006428fd86685a25eb01b183d3aaee455b9e10ca34f9fe0dece149405e78d7e",
+        "_archive/hero-2.0.gif": "sha256:8d46c024708f35050aa57aa9f3c1f96b9081b8e87afd996cdaa3334ab95625cb",
+        "_archive/result-card-dark.html": "sha256:1113b187e2a315bfa1bac0c5e33d7cd07f178543387d513384a11b6cc994ad6b",
+        "_archive/result-card-white.html": "sha256:3150923c0bd8c602951f05c6b40653b73bda5b08772b1296d8d6eb84617c6ffc",
+        "assets/aso-hero.png": "sha256:e506a09d52f855dde09cd8a8b8152786e327cb9df4896a1cffaeae56d1022794",
+        "assets/banner-check.png": "sha256:6c881a22a15615c405e8237aba513452c1c355edf910ee29577be5a2ea6cf1e4",
+        "assets/banner-en-check.png": "sha256:27768ccc746fa65204c3a9aacf90eafa5492d2b7c381111438c182083846faff",
+        "assets/banner-en.svg": "sha256:dad4693bfd906619080b463cbe5a8e501e05108b833072b8257d4a9379394d4e",
+        "assets/banner.svg": "sha256:340d5e14508beda1187d37fc9bd456466d2d74f1931985a9fb06c5f4031e2eb6",
+        "assets/chart-loop-en.html": "sha256:08f2aa1d1b6e41264bb47aba1fa1c65e81157187e06e0d7d3b0e8b74fc74ca9f",
+        "assets/chart-loop-en.png": "sha256:00bed39918f4dc0095f9df17e7da8f141a7db26fadac7e08a19f151bb71cef14",
+        "assets/chart-loop.html": "sha256:e0bee4d098ab0ea795c075b358dfc3716f943ba039a455aded56bf33bbb17ff0",
+        "assets/chart-loop.png": "sha256:2e3eebca9f29875c06149558203d37fac230a919efe0b944b9f3597490e429ac",
+        "assets/chart-phases-en.html": "sha256:743f5afd8ede17ad9c29a0c8a0703b6204c3b04a5a5b7153df72d0ff34afe60f",
+        "assets/chart-phases-en.png": "sha256:b00334f2079cdfb38154b023e6983e60eb7be93ab9ef60b7f3ff3587b84ad34a",
+        "assets/chart-phases.html": "sha256:17e2f4fb128b21dcd2d5b3b63f415c18ec8ccb0d9b1859aa9e91cb2041110a32",
+        "assets/chart-phases.png": "sha256:e2644861da2d0a436c93771ce9667526db9583bac36c5763a32b47d5dcd90be1",
+        "assets/chart-rubric-en.html": "sha256:6b547b6a7ef74146a0c22f88a25dfef09d14123321879a214db01a387549f11b",
+        "assets/chart-rubric-en.png": "sha256:e936c126c54340a8963c6cb1855920e466c892b35d23a921045f72c04a04d60f",
+        "assets/chart-rubric.html": "sha256:ebd38e3aba5d6a4eca4e09d79b79d55fbd656322360f566b8db0f8f52c6eb321",
+        "assets/chart-rubric.png": "sha256:4cca143c8c63884d690a060d49736fd2a193773ffddda08987d7cf34d7009068",
+        "assets/darwin-3.0-launch.mp4": "sha256:35657762c238f13c35d5f84024fb5e564457797cb366f47866cb96f0e1485fd3",
+        "assets/hero.gif": "sha256:3e1b31bda1ea9c65bd73658a912917924917030f5495e06aed27a926983f9f10",
+        "assets/result-card-example.png": "sha256:05759ba23d848f2b8a60a4db1031c5abc730fb7091ff43fc1e21194acc4a5539",
+        "docs/index.html": "sha256:afccb54fdbad52472d5c5a57e20b46dde9c415d150992e5b99f64cc7b6a57087",
+        "references/about-author.md": "sha256:0f7efe83207cdb304fd0cdce6eca805e37feb6a964bff75677f2f8ef0dffb29f",
+        "references/eval-protocol.md": "sha256:63a007c055e30201357caf13c8b0a05f145ac8494c83c8de1585e47da1c379a3",
+        "references/runtime-neutrality.md": "sha256:92977c93d4c2929495fd1eebf41ae7ae35a58620045f50a799200574f669378b",
+        "references/skilllens-evidence.md": "sha256:e12a87bcd8c044cb3a2ced05aea3100f70a0f5dd87a8f185f4f4667a0bbe1e25",
+        "references/v3-evidence.md": "sha256:fd628233d0e68e7ca55c1c01445dde18e4c1b79b07d9c5e4f3488734c7ab8f95",
+        "scripts/darwin.py": "sha256:d55da8f4a6ea4b47fca38d146fe03fb7757cf5c8ed02ef23c17475abe7e28c5a",
+        "scripts/screenshot.mjs": "sha256:9b55254053fcc3fb38a55e4d024bc5fc9a17863faf76c3c4e715a6ed7424f0e5",
+        "showcase.html": "sha256:afccb54fdbad52472d5c5a57e20b46dde9c415d150992e5b99f64cc7b6a57087",
+        "templates/result-card.html": "sha256:d686d3dbc28be277d4d73b071829df51e998c4a03f0c6411689a47b07c55c976",
+        "templates/result-card.png": "sha256:05759ba23d848f2b8a60a4db1031c5abc730fb7091ff43fc1e21194acc4a5539",
+        "test-prompts.json": "sha256:5d865916a8329fd5fb48c191a0ed693d09c763457fbee2c998091c2ca39973aa"
+      }
+    },
     "diagnosing-bugs": {
       "source": "https://github.com/mattpocock/skills.git/skills/engineering/diagnosing-bugs",
       "type": "github-subdir",
@@ -1091,5 +1145,13 @@
         "scripts/recalc.py": "sha256:66f6e726d5a53cfabea0b6471d6669deb95e54e96cb7913b687e4388da1bb3d9"
       }
     }
-  }
+  },
+  "source_baselines": [
+    {
+      "repo_url": "https://github.com/alchaincyf/darwin-skill.git",
+      "skills": [
+        "."
+      ]
+    }
+  ]
 }
