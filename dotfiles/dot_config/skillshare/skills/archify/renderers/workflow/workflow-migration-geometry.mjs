@@ -6,6 +6,7 @@ const TARGET_SCHEMA_VERSION = 2;
 // corridor growth must not consume space that a valid fixed canvas lacks.
 const absoluteGeometryPolicy = Symbol('workflow absolute geometry policy');
 export function preservesWorkflowAbsoluteGeometry(workflow) {
+  if (workflow.layout?.mode === 'auto') return false;
   return workflow[absoluteGeometryPolicy] ?? (Array.isArray(workflow.meta?.viewBox) || (workflow.edges || []).some((edge) => (
     Array.isArray(edge.via) || Array.isArray(edge.labelAt)
     || edge.channelX !== undefined || edge.channelY !== undefined
@@ -52,6 +53,10 @@ export function planningWorkflow(workflow) {
     if (edge.labelAt === undefined && edge.label !== undefined) automatic.label = edge.label;
     return [automatic];
   });
+
+  // Full-topology contracts cannot be checked against a layout-only subgraph.
+  // The source and final mapped candidate retain and validate these contracts.
+  if (planned.edges.length !== workflow.edges.length) delete planned.semanticChecks;
 
   if (Array.isArray(planned.mainPath)) {
     const projectedPairs = new Set(planned.edges.map((edge) => `${edge.from}\u0000${edge.to}`));
