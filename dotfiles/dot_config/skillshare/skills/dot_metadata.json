@@ -4,20 +4,20 @@
     "aihot": {
       "source": "https://github.com/KKKKhazix/khazix-skills.git/aihot",
       "type": "github-subdir",
-      "installed_at": "2026-10-18T07:44:40.827456911+08:00",
+      "installed_at": "2026-12-19T06:33:22.906449519-08:00",
       "repo_url": "https://github.com/KKKKhazix/khazix-skills.git",
       "subdir": "aihot",
-      "version": "322346d",
-      "tree_hash": "da3cdab1126fae86b33a0af2d043cbff77797f6a",
-      "commit": "322346ded8129436b3f64707789a73e732ae24d9",
+      "version": "d7d6b2b",
+      "tree_hash": "16276cc73c2faf4214c145e066d5b72c6d915920",
+      "commit": "d7d6b2b20e6372e9be012d57897b7113d49b4f96",
       "file_hashes": {
         ".gitignore": "sha256:ca588da7f3bbd11984023e8bbabf24f795ef4c36d2015eca71401d7d84f28458",
         "LICENSE": "sha256:0fa36ff9f01aaa76bce32e5ebe7aa131efb315d1505822e7c11010855f218658",
-        "README.md": "sha256:f195ff3e5daaa8be2ce707938ccb5f22fee50d7eb149bcddc5f273f4170fd3fd",
-        "SKILL.md": "sha256:1fe3b86de1309617713c4b205b6dbaef0fe2cf28cb61cfb9f4c9b4accae521a1",
+        "README.md": "sha256:02ec0da05faf94cd020d035b3a3b3a13c2fa7563ec6971d808f02a240dda4d0d",
+        "SKILL.md": "sha256:815a150345a8f4dbda8d5235ab5be9901fd2b032d3955dddc1253ce9705f9d6e",
         "agents/openai.yaml": "sha256:a97af9c1f363c97ef4adced3d475516c3c9c98224d31b121f10ccb113fd7fa76",
-        "install.sh": "sha256:c17b69c801b00fdcd60f23e7b9441c7c584fab704a9773f8f9e0b55ed5b3178b",
-        "manifest.sha256": "sha256:13ac5b1ae0e7737fee39f120776089df2472aaedcede6c5939bee09bb1540514"
+        "install.sh": "sha256:85f658634c2a898e295fea55a08593347a435f5c63367701e1ba62861365430a",
+        "manifest.sha256": "sha256:fedf5610c6242c368222c3f14bc6cfe7ffd6f63f878a59c517722cadc93e95ae"
       }
     },
     "archify": {
