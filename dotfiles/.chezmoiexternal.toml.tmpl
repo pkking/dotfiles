@@ -41,12 +41,14 @@
 {{-   $Os = "apple-darwin" }}
 {{- end }}
 
+{{- if eq .chezmoi.os "linux" }}
 # Orca AI coding agent orchestrator; upstream names the Linux app/CLI
 # `orca-ide` to avoid shadowing the GNOME screen reader.
 [".local/bin/orca-ide"]
     type = "file"
     url = "https://github.com/stablyai/orca/releases/download/{{ (gitHubLatestRelease "stablyai/orca").TagName | toString }}/{{ if eq $Arch "aarch64" }}orca-linux-arm64.AppImage{{ else }}orca-linux.AppImage{{ end }}"
     executable = true
+{{- end }}
 
 [".local/bin/yazi"]
     type = "archive-file"

@@ -1,3 +1,5 @@
 # Local py_compile/bytecode junk must never be deployed into $HOME; nested paths need **/.
 **/__pycache__
 **/*.pyc
+
+{{ if ne .chezmoi.os "linux" }}.local/share/applications/dev.orca.Orca.desktop{{ end }}
