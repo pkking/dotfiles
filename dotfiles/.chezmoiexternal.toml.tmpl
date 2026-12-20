@@ -41,6 +41,12 @@
 {{-   $Os = "apple-darwin" }}
 {{- end }}
 
+# Orca AI coding agent orchestrator.
+[".local/bin/orca"]
+    type = "file"
+    url = "https://github.com/stablyai/orca/releases/download/{{ (gitHubLatestRelease "stablyai/orca").TagName | toString }}/{{ if eq $Arch "aarch64" }}orca-linux-arm64.AppImage{{ else }}orca-linux.AppImage{{ end }}"
+    executable = true
+
 [".local/bin/yazi"]
     type = "archive-file"
     url = "https://github.com/sxyazi/yazi/releases/download/{{ (gitHubLatestRelease "sxyazi/yazi").TagName | toString }}/yazi-{{ $Arch }}-{{ $Os }}-gnu.zip"
