@@ -2,4 +2,4 @@
 **/__pycache__
 **/*.pyc
 
-{{ if ne .chezmoi.os "linux" }}.local/share/applications/dev.orca.Orca.desktop{{ else if or (eq .chezmoi.osRelease.id "arch") (contains "arch" .chezmoi.osRelease.idLike) }}.local/share/applications/dev.orca.Orca.desktop{{ end }}
+{{ if ne .chezmoi.os "linux" }}.local/share/applications/dev.orca.Orca.desktop{{ end }}

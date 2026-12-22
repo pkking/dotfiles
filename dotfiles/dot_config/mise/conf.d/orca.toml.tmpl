@@ -1,11 +1,7 @@
 {{ if eq .chezmoi.os "linux" }}
-{{ if or (eq .chezmoi.osRelease.id "arch") (contains "arch" .chezmoi.osRelease.idLike) }}
-[bootstrap.packages]
-"aur:stably-orca-bin" = "latest"
-{{ else }}
+# AppImage self-updates in place, so mise's recorded version can lag harmlessly; `mise upgrade` reinstalls latest.
 [tools]
 "github:stablyai/orca" = { version = "latest", asset_pattern = "{{ if eq .chezmoi.arch "arm64" }}orca-linux-arm64.AppImage{{ else }}orca-linux.AppImage{{ end }}", rename_exe = "orca-ide" }
-{{ end }}
 {{ else if eq .chezmoi.os "darwin" }}
 [bootstrap.packages]
 "brew-cask:stablyai/orca/orca" = "latest"
