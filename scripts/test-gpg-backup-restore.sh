@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-
 for command in age gpg tar; do
   if ! command -v "$command" >/dev/null 2>&1; then
+    if [ -n "${CI:-}" ] || [ "${REQUIRE_TOOLS:-}" = 1 ]; then
+      echo "FAIL: required command '$command' not found; GPG backup restore regression test cannot run in CI/required mode" >&2
+      exit 1
+    fi
     echo "SKIP: required command '$command' not found; GPG backup restore regression test not run"
     exit 0
   fi

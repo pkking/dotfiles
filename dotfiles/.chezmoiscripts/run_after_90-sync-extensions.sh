@@ -28,7 +28,7 @@ if [ -f "$stamp" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$head" ]; then
     exit 0
 fi
 
-echo "sync-extensions: dotfiles source changed (${head%${head#???????}}), syncing skillshare and pi extensions..."
+echo "sync-extensions: dotfiles source changed (${head%"${head#???????}"}), syncing skillshare and pi extensions..."
 
 if "$HOME/.local/bin/sync-extensions.sh" --apply; then
     mkdir -p "$(dirname "$stamp")"

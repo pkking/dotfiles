@@ -17,6 +17,8 @@ CHECKS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("wallpaper-contract", (sys.executable, "-B", "scripts/test-ezwallpaper-rotation-contract.py", "-v")),
     ("doc-entrypoints", ("bash", "scripts/check-doc-entrypoints.sh")),
     ("doc-commands", (sys.executable, "-B", "scripts/check-doc-commands.py")),
+    ("shellcheck", (sys.executable, "-B", "scripts/check-shellcheck.py")),
+    ("gpg-backup-restore", ("bash", "scripts/test-gpg-backup-restore.sh")),
     ("whitespace-and-conflicts", ("git", "diff", "--check", "HEAD^", "HEAD")),
 )
 
