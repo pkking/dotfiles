@@ -8,3 +8,4 @@ cache_nvim
 state_nvim.vim
 antigravity-accounts.json
 __pycache__/
+.pytest_cache/

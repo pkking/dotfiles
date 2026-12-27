@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pathlib
+import re
 import shutil
 import subprocess
 import tomllib
@@ -64,6 +65,32 @@ class DotfilesTemplateTests(unittest.TestCase):
         self.assertRegex(rendered, r"(?m)^  identities:\s*$")
         self.assertIn("age1", rendered)
         self.assertIn("~/.config/chezmoi/key.txt", rendered)
+
+
+class MiseConfHashTests(unittest.TestCase):
+    """Ensure mise conf.d templates participate in package-change hashing."""
+
+    def test_conf_templates_are_included_in_change_trigger_hashes(self) -> None:
+        trigger = (
+            ROOT
+            / "dotfiles"
+            / ".chezmoiscripts"
+            / "run_onchange_after_install-packages.sh.tmpl"
+        ).read_text(encoding="utf-8")
+        templates = sorted(
+            (ROOT / "dotfiles" / "dot_config" / "mise" / "conf.d").glob(
+                "*.tmpl"
+            )
+        )
+
+        self.assertTrue(templates, "expected mise conf.d templates")
+        for template in templates:
+            include = f'dot_config/mise/conf.d/{template.name}'
+            with self.subTest(template=template.name):
+                self.assertRegex(
+                    trigger,
+                    rf'(?m)^.*include "{re.escape(include)}" \| sha256sum.*$',
+                )
 
 
 if __name__ == "__main__":

@@ -56,13 +56,21 @@ fi
 mkdir -p $HOME/.local/bin
 export PATH=$PATH:$HOME/.local/bin:$HOME/.nix-profile/bin
 # homebrew
-eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+if command -v brew >/dev/null 2>&1; then
+    eval "$(brew shellenv)"
+elif [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+    eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+fi
 
 # mise
-eval "$(mise activate zsh)"
+if command -v mise >/dev/null 2>&1; then
+    eval "$(mise activate zsh)"
+fi
 #eval "$(mise activate zsh --shims)"
 # starship
-eval "$(starship init zsh)"
+if command -v starship >/dev/null 2>&1; then
+    eval "$(starship init zsh)"
+fi
 
 
 # Feed chezmoi's GitHub API calls with gh's token (nothing stored in plaintext).
