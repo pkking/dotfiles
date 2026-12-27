@@ -1,2 +1,92 @@
 name = "lichaoran"
 email = "pkwarcraft@gmail.com"
+
+# Checksums are SHA-256 digests of the exact downloaded release assets.
+[externals.oh_my_zsh]
+commit = "85eb471f60886ff4344dc7ede65b247640ccb287"
+sha256 = "ce7c42a5ae3fdc5fc5942e2eb5cd6934c8263932bd0ce7ea56058285c5faa721"
+
+[externals.mise]
+version = "v2026.12.19"
+
+[externals.mise.linux.amd64]
+asset = "mise-v2026.12.19-linux-x64.tar.gz"
+sha256 = "7fee46c8757c9f54917b913f79658f9861b0f9fe02034c415277c94a6958fcf9"
+[externals.mise.linux.arm64]
+asset = "mise-v2026.12.19-linux-arm64.tar.gz"
+sha256 = "7f2ecbb43caa10644b2ecc0f8e8b31a51005632582f93a74d1cbcce374e4c954"
+[externals.mise.darwin.amd64]
+asset = "mise-v2026.12.19-macos-x64.tar.gz"
+sha256 = "177958f2fdb405c0172e7d89eea77be0645f3bf88ee7652815fe4d7e98127f39"
+[externals.mise.darwin.arm64]
+asset = "mise-v2026.12.19-macos-arm64.tar.gz"
+sha256 = "ada2d1804276f4c4b7cd0cd289b54929f385ae2a2a55ac413ca79037da155bcd"
+
+[externals.skillshare]
+version = "v0.38.9"
+[externals.skillshare.linux.amd64]
+asset = "skillshare_0.38.9_linux_amd64.tar.gz"
+sha256 = "0b744e383d2c038133dd49d4b6404aeacca4617d0202b4a43f524f4b21c337a0"
+[externals.skillshare.linux.arm64]
+asset = "skillshare_0.38.9_linux_arm64.tar.gz"
+sha256 = "f9b29e097f6b225c5f567666a8933292642a054ab3bc13740c04c8da8158d407"
+[externals.skillshare.darwin.amd64]
+asset = "skillshare_0.38.9_darwin_amd64.tar.gz"
+sha256 = "fc9359085497d07b4689aefc2f16098eca7d046a72e29ef82be8c34aac091242"
+[externals.skillshare.darwin.arm64]
+asset = "skillshare_0.38.9_darwin_arm64.tar.gz"
+sha256 = "74dc49103f4079ad8fda71107514a5525cee77f32fcb763546fab796eebbd8a7"
+
+[externals.lazyssh]
+version = "v0.3.0"
+[externals.lazyssh.linux.amd64]
+asset = "lazyssh_Linux_x86_64.tar.gz"
+sha256 = "3e87196faf748905f98062040d5a0e056de0e0eb0247413b70c2fc03c3928ad9"
+[externals.lazyssh.linux.arm64]
+asset = "lazyssh_Linux_arm64.tar.gz"
+sha256 = "d859663160af7d7752ec7bccfa1b6dcff5cb2d2a03cfb1d04b3a1127171f5e35"
+[externals.lazyssh.darwin.amd64]
+asset = "lazyssh_Darwin_x86_64.tar.gz"
+sha256 = "8c06b27ddb51939570066682e4fcd55d2453cc6b6c6ca226cb617371f6a51279"
+[externals.lazyssh.darwin.arm64]
+asset = "lazyssh_Darwin_arm64.tar.gz"
+sha256 = "43163742c109e73f2b71db682fe04fb25dac23e132edd6cf93752b26b408e8c8"
+
+[externals.yazi]
+version = "v26.9.1"
+[externals.yazi.linux.amd64]
+asset = "yazi-x86_64-unknown-linux-gnu.zip"
+path = "yazi-x86_64-unknown-linux-gnu/yazi"
+sha256 = "a02fe91d3304294048c681f010f1100856872a4e98ecf6927328e888d40a6ad2"
+[externals.yazi.linux.arm64]
+asset = "yazi-aarch64-unknown-linux-gnu.zip"
+path = "yazi-aarch64-unknown-linux-gnu/yazi"
+sha256 = "02807f08d6b589b65b7516a4e259d83f5995d7a23bb12b3a155141385b370b3a"
+[externals.yazi.darwin.amd64]
+asset = "yazi-x86_64-apple-darwin.zip"
+path = "yazi-x86_64-apple-darwin/yazi"
+sha256 = "36e09036fcc446488d876d139a5e303f2443b82cfb6ac7dfcb43892d6fe6fa20"
+[externals.yazi.darwin.arm64]
+asset = "yazi-aarch64-apple-darwin.zip"
+path = "yazi-aarch64-apple-darwin/yazi"
+sha256 = "3921182a21cceb0a505e5dac578e1487d48104caa5f114e9f8adf40b5a7289a9"
+
+[externals.zellij]
+version = "v0.46.2"
+[externals.zellij.linux.amd64]
+asset = "zellij-x86_64-unknown-linux-musl.tar.gz"
+sha256 = "f2b958c18cbb44dd05b6bc470e49fa96e1e20954de2b7c6436f9e8f2afc0e838"
+[externals.zellij.linux.arm64]
+asset = "zellij-aarch64-unknown-linux-musl.tar.gz"
+sha256 = "41684daf7323b9912507081ad39b25217a255d2e0113e65da6f04c8b33143d76"
+[externals.zellij.darwin.amd64]
+asset = "zellij-x86_64-apple-darwin.tar.gz"
+sha256 = "357196e98bc621f51596350b60e2883672e758eb1295103aa9a090a41ed1b779"
+[externals.zellij.darwin.arm64]
+asset = "zellij-aarch64-apple-darwin.tar.gz"
+sha256 = "3131cbb3b616d1ff841b1c6da15dd567a5897e8a0650e1b26f64f792faaf607a"
+
+[externals.monaspace]
+version = "v1.400"
+asset = "monaspace-nerdfonts-v1.400.zip"
+sha256 = "9b7f9505d977601d8819dfdb57fa4b49bdab61132b6d1131c2e8d092066edc5a"

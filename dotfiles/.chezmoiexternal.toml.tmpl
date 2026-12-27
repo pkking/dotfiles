@@ -1,54 +1,59 @@
+{{- /* Bump pins by updating [externals] in .chezmoidata.toml. Use release API asset
+      digests (or sha256sum the exact downloaded asset), and verify each URL. */ -}}
+{{- $os := .chezmoi.os -}}
+{{- $arch := .chezmoi.arch -}}
+{{- $mise := index .externals.mise $os $arch -}}
+{{- $skillshare := index .externals.skillshare $os $arch -}}
+{{- $lazyssh := index .externals.lazyssh $os $arch -}}
+{{- $yazi := index .externals.yazi $os $arch -}}
+{{- $zellij := index .externals.zellij $os $arch -}}
+
 [".local/bin/mise"]
-    type = "archive-file"
-    #type = "file"
-    #url = "https://mise.jdx.dev/mise-latest-{{ .chezmoi.os }}-{{ .chezmoi.arch }}"
-    url = "https://github.com/jdx/mise/releases/download/{{ (gitHubLatestRelease "jdx/mise").TagName | toString }}/mise-{{ (gitHubLatestRelease "jdx/mise").TagName | toString }}-{{ .chezmoi.os }}-{{ .chezmoi.arch | replaceAllRegex "amd64" "x64" }}.tar.gz"
-    path = "mise/bin/mise"
-    executable = true
+type = "archive-file"
+url = "https://github.com/jdx/mise/releases/download/{{ .externals.mise.version }}/{{ $mise.asset }}"
+path = "mise/bin/mise"
+executable = true
+checksum.sha256 = "{{ $mise.sha256 }}"
 
 [".oh-my-zsh"]
-    type = "archive"
-    url = "https://github.com/ohmyzsh/ohmyzsh/archive/master.tar.gz"
-    stripComponents = 1
+type = "archive"
+url = "https://github.com/ohmyzsh/ohmyzsh/archive/{{ .externals.oh_my_zsh.commit }}.tar.gz"
+stripComponents = 1
+checksum.sha256 = "{{ .externals.oh_my_zsh.sha256 }}"
 
 [".local/share/fonts"]
-    type = "archive"
-    url =  "https://github.com/githubnext/monaspace/releases/download/{{ (gitHubLatestRelease "githubnext/monaspace").TagName | toString }}/monaspace-nerdfonts-{{ (gitHubLatestRelease "githubnext/monaspace").TagName | toString }}.zip"
-    path = "monaspace"
+type = "archive"
+url = "https://github.com/githubnext/monaspace/releases/download/{{ .externals.monaspace.version }}/{{ .externals.monaspace.asset }}"
+path = "monaspace"
+checksum.sha256 = "{{ .externals.monaspace.sha256 }}"
+
+[".local/bin/skillshare"]
+type = "archive-file"
+url = "https://github.com/runkids/skillshare/releases/download/{{ .externals.skillshare.version }}/{{ $skillshare.asset }}"
+path = "skillshare"
+executable = true
+checksum.sha256 = "{{ $skillshare.sha256 }}"
+
+[".local/bin/lazyssh"]
+type = "archive-file"
+url = "https://github.com/Adembc/lazyssh/releases/download/{{ .externals.lazyssh.version }}/{{ $lazyssh.asset }}"
+path = "lazyssh"
+executable = true
+checksum.sha256 = "{{ $lazyssh.sha256 }}"
+
+[".local/bin/yazi"]
+type = "archive-file"
+url = "https://github.com/sxyazi/yazi/releases/download/{{ .externals.yazi.version }}/{{ $yazi.asset }}"
+path = "{{ $yazi.path }}"
+executable = true
+checksum.sha256 = "{{ $yazi.sha256 }}"
+
+[".local/bin/zellij"]
+type = "archive-file"
+url = "https://github.com/zellij-org/zellij/releases/download/{{ .externals.zellij.version }}/{{ $zellij.asset }}"
+path = "zellij"
+executable = true
+checksum.sha256 = "{{ $zellij.sha256 }}"
 
 # Alacritty's desktop entry is managed locally by
 # dot_local/share/applications/alacritty.desktop.tmpl (mise shim Exec/TryExec).
-
-[".local/bin/skillshare"]
-    type = "archive-file"
-    url = "https://github.com/runkids/skillshare/releases/download/{{ (gitHubLatestRelease "runkids/skillshare").TagName | toString }}/skillshare_{{ (gitHubLatestRelease "runkids/skillshare").TagName | toString | trimPrefix "v" }}_{{ .chezmoi.os }}_{{ .chezmoi.arch }}.tar.gz"
-    path = "skillshare"
-    executable = true
-
-
-[".local/bin/lazyssh"]
-    type = "archive-file"
-    url = "https://github.com/Adembc/lazyssh/releases/download/{{ (gitHubLatestRelease "Adembc/lazyssh").TagName | toString }}/lazyssh_{{ .chezmoi.os | replaceAllRegex "linux" "Linux" }}_{{ .chezmoi.arch | replaceAllRegex "amd64" "x86_64" }}.tar.gz"
-    path = "lazyssh"
-    executable = true
-
-{{- $Arch := "x86_64" }}
-{{- if eq .chezmoi.arch "arm64" }}
-{{-   $Arch = "aarch64" }}
-{{- end }}
-{{- $Os := "unknown-linux" }}
-{{- if eq .chezmoi.os "darwin" }}
-{{-   $Os = "apple-darwin" }}
-{{- end }}
-
-[".local/bin/yazi"]
-    type = "archive-file"
-    url = "https://github.com/sxyazi/yazi/releases/download/{{ (gitHubLatestRelease "sxyazi/yazi").TagName | toString }}/yazi-{{ $Arch }}-{{ $Os }}-gnu.zip"
-    path = "yazi-{{ $Arch }}-{{ $Os }}-gnu/yazi"
-    executable = true
-
-[".local/bin/zellij"]
-    type = "archive-file"
-    url = "https://github.com/zellij-org/zellij/releases/download/{{ (gitHubLatestRelease "zellij-org/zellij").TagName }}/zellij-{{ $Arch }}-{{ $Os }}-musl.tar.gz"
-    path = "zellij"
-    executable = true
