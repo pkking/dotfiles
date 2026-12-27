@@ -12,6 +12,12 @@ if [ "${CHEZMOI_SKIP_SYNC_EXTENSIONS:-0}" = "1" ]; then
     exit 0
 fi
 
+sync_script="$HOME/.local/bin/sync-extensions.sh"
+if [ ! -x "$sync_script" ]; then
+    echo "sync-extensions: WARNING $sync_script is missing or not executable; skipping without updating stamp"
+    exit 0
+fi
+
 head=$(git -C "$src" rev-parse HEAD 2>/dev/null) || head=""
 if [ -z "$head" ]; then
     echo "sync-extensions: cannot read HEAD of $src, skipping"
