@@ -149,7 +149,7 @@ for cmd in chezmoi mise bw git; do
     echo "== $cmd: missing =="
   fi
 done
-chezmoi diff --stat || true
+chezmoi status || true
 mise doctor || true
 bw status || true
 missing=0
