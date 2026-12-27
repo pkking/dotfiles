@@ -67,7 +67,7 @@ A chezmoi-managed Linux development environment (KDE Plasma, Niri/Noctalia, term
 | Change CLI tools/tasks | `dotfiles/dot_config/mise.toml` | Tool versions and all managed tasks |
 | Add mise tool templates | `dotfiles/dot_config/mise/conf.d/` | Per-platform Magpie/Orca definitions |
 | Shared agent secrets | `dotfiles/dot_config/mise/agent-env.sh` | Bitwarden unlock and export helpers |
-| `dotfiles/.chezmoiscripts/` | Setup and checksum-pinned external asset installation |
+| Setup scripts | `dotfiles/.chezmoiscripts/` | Idempotent lifecycle and checksum-pinned external asset scripts |
 | User commands | `dotfiles/dot_local/bin/` | Deployed to `~/.local/bin` |
 | Repository checks | `scripts/` | Staged secrets, docs, and CI quality checks |
 | Tests | `tests/` | Offline stdlib tests and contracts |
