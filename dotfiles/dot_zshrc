@@ -3,7 +3,8 @@
 # ── environment ──────────────────────────────────────────────────────────────
 export PATH=$PATH:$HOME/.local/bin:$HOME/.nix-profile/bin
 
-if command -v nvim >/dev/null 2>&1; then
+# `command -v` forces a PATH scan (~0.2ms each); check the usual spots instead
+if [[ -x /usr/bin/nvim || -x $HOME/.local/bin/nvim || -x $HOME/.nix-profile/bin/nvim ]]; then
     alias vi='nvim'
     alias vim='nvim'
     export EDITOR='nvim'
@@ -58,9 +59,11 @@ if [[ -n $_starship_bin ]]; then
     export PATH="${_starship_bin:h}:$PATH"
     _starship_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/starship-init.zsh"
     if [[ ! -s $_starship_cache || $_starship_bin -nt $_starship_cache ]]; then
-        "$_starship_bin" init zsh >| "$_starship_cache" 2>/dev/null
+        # drop the PROMPT2 line: it spawns starship at startup, so set it lazily below
+        "$_starship_bin" init zsh 2>/dev/null | grep -v '^PROMPT2=' >| "$_starship_cache"
     fi
     source "$_starship_cache"
+    PROMPT2='$('"$_starship_bin"' prompt --continuation)'   # expanded only for multi-line input
     unset _starship_bin _starship_cache
 fi
 
@@ -78,11 +81,18 @@ _zs_lazy_init() {
     _zs_lazy_loaded=1
     compinit -C -d "${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompdump-${HOST}-${ZSH_VERSION}"
     autoload -U +X bashcompinit && bashcompinit
-    # fzf: Ctrl+T files, Ctrl+R history, Alt+C cd
-    command -v fzf >/dev/null 2>&1 && eval "$(fzf --zsh 2>/dev/null)"
-    # fish-style autosuggestions
-    source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
-    _zsh_autosuggest_start
+    # completion menu styles + menuselect key (only needed once ZLE is up)
+    zmodload -i zsh/complist
+    bindkey -M menuselect '^o' accept-and-infer-next-history
+    # fzf: Ctrl+T files, Ctrl+R history, Alt+C cd (init script cached, ~9ms -> ~0.2ms)
+    if [[ -x /usr/bin/fzf ]]; then
+        _fzf_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/fzf-init.zsh"
+        if [[ ! -s $_fzf_cache || /usr/bin/fzf -nt $_fzf_cache ]]; then
+            fzf --zsh >| "$_fzf_cache" 2>/dev/null
+        fi
+        source "$_fzf_cache"
+        unset _fzf_cache
+    fi
     # up/down = substring history search (superset of omz's prefix search)
     source /usr/share/zsh/plugins/zsh-history-substring-search/zsh-history-substring-search.zsh
     bindkey -M emacs '^[[A' history-substring-search-up
@@ -91,8 +101,12 @@ _zs_lazy_init() {
     bindkey -M emacs "${terminfo[kcud1]}" history-substring-search-down
     bindkey -M emacs '^P' history-substring-search-up
     bindkey -M emacs '^N' history-substring-search-down
-    # syntax highlighting must be sourced last so it wraps the other widgets
+    # syntax highlighting wraps the widgets defined above ...
     source /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+    # ... then autosuggestions wraps last and is bound once (MANUAL_REBIND), because
+    # the default per-prompt re-bind costs ~7ms on every prompt
+    source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+    _zsh_autosuggest_start
 }
 if [[ -t 0 ]]; then
     zle -N zle-line-init _zs_lazy_init      # tty: load right after the prompt is drawn
@@ -101,11 +115,9 @@ else
 fi
 
 # behaviour + styles ported from omz lib/completion.zsh
-zmodload -i zsh/complist
 WORDCHARS=''
 unsetopt menu_complete flowcontrol
 setopt auto_menu complete_in_word always_to_end
-bindkey -M menuselect '^o' accept-and-infer-next-history
 zstyle ':completion:*:*:*:*:*' menu select
 zstyle ':completion:*' matcher-list 'm:{[:lower:][:upper:]}={[:upper:][:lower:]}' 'r:|=*' 'l:|=* r:|=*'
 zstyle ':completion:*' special-dirs true
@@ -154,6 +166,7 @@ zle -N self-insert url-quote-magic
 # ── fish-style interactive plugin settings (sourced lazily, see _zs_lazy_init) ─
 ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=8'
 ZSH_AUTOSUGGEST_STRATEGY=(history completion)
+ZSH_AUTOSUGGEST_MANUAL_REBIND=1
 
 
 # ── aliases ──────────────────────────────────────────────────────────────────
@@ -205,27 +218,25 @@ add-zsh-hook precmd _zs_precmd_title
 add-zsh-hook preexec _zs_preexec_title
 
 # ── clipboard (wl-copy / xclip / xsel) ───────────────────────────────────────
-if command -v wl-copy >/dev/null 2>&1; then
+if [[ -x /usr/bin/wl-copy ]]; then
     clipcopy() { wl-copy < "${1:-/dev/stdin}"; }
     clippaste() { wl-paste --no-newline; }
-elif command -v xclip >/dev/null 2>&1; then
+elif [[ -x /usr/bin/xclip ]]; then
     clipcopy() { xclip -selection clipboard < "${1:-/dev/stdin}"; }
     clippaste() { xclip -selection clipboard -o; }
-elif command -v xsel >/dev/null 2>&1; then
+elif [[ -x /usr/bin/xsel ]]; then
     clipcopy() { xsel --clipboard < "${1:-/dev/stdin}"; }
     clippaste() { xsel --clipboard -o; }
 fi
 
 # ── chezmoi: fetch gh token lazily instead of on every shell start (~22ms) ───
-if command -v gh >/dev/null 2>&1; then
-    chezmoi() {
-        if [[ -z "${CHEZMOI_GITHUB_TOKEN-}" ]]; then
-            local _t
-            _t="$(command gh auth token 2>/dev/null)" && export CHEZMOI_GITHUB_TOKEN="$_t"
-        fi
-        command chezmoi "$@"
-    }
-fi
+chezmoi() {
+    if [[ -z "${CHEZMOI_GITHUB_TOKEN-}" ]]; then
+        local _t
+        _t="$(command gh auth token 2>/dev/null)" && export CHEZMOI_GITHUB_TOKEN="$_t"
+    fi
+    command chezmoi "$@"
+}
 
 # Auto-sync skillshare skills into the chezmoi dotfiles source after any
 # command that mutates the source. Sync script is a no-op when nothing
