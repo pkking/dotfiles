@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_GLOBS = (
     "dotfiles/.chezmoiscripts/*.sh",
     "dotfiles/dot_bashrc.d/*.sh",
+    "dotfiles/dot_config/mise/*.sh",
+    "dotfiles/dot_config/plasma-workspace/**/*.sh",
     "dotfiles/dot_local/bin/*.sh",
     "scripts/*.sh",
 )

@@ -73,10 +73,7 @@ jobs:
             https://github.com/FiloSottile/age/releases/download/v1.2.1/age-v1.2.1-linux-amd64.tar.gz \
             -o "$age_archive"
           echo "7df45a6cc87d4da11cc03a539a7470c15b1041ab2b396af088fe9990f7c79d50  $age_archive" | sha256sum -c -
-          tar -xzf "$age_archive" -C "$tool_dir" age/age age/age-keygen
-          install -m 755 "$tool_dir/age/age" "$tool_dir/age"
-          install -m 755 "$tool_dir/age/age-keygen" "$tool_dir/age-keygen"
-          rm -rf "$tool_dir/age"
+          tar -xzf "$age_archive" -C "$tool_dir" --strip-components=1 age/age age/age-keygen
           shellcheck_archive="$RUNNER_TEMP/shellcheck-v0.11.0-linux-x86_64.tar.xz"
           curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 180 \
             https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz \
@@ -88,6 +85,10 @@ jobs:
           for command in age age-keygen shellcheck gpg tar; do
             command -v "$command"
           done
+          test -x "$tool_dir/age"
+          test -x "$tool_dir/age-keygen"
+          age --version | grep -Fx 'v1.2.1'
+          age-keygen --version | grep -Fx 'v1.2.1'
           shellcheck --version | grep -F 'version: 0.11.0'
       - name: Execute offline checks and write a receipt
         env:

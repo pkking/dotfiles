@@ -37,6 +37,5 @@ bw_export_secret() {
     echo "agent-env: Bitwarden item '$item' returned an empty value" >&2
     return 1
   fi
-  printf -v "$var" '%s' "$value"
-  export "$var"
+  export "$var=$value"
 }
