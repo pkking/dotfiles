@@ -52,169 +52,141 @@ run = [
 [tasks.sync-ext]
 description = "同步 skillshare 目标并更新 Pi 扩展"
 run = """
-#!/bin/sh
-skillshare update --all || echo "sync-ext: skillshare update failed; continuing"
-skillshare sync --all
-pi update --extensions
-chezmoi re-add ~/.pi/agent/settings.json
-git -C ~/.local/share/chezmoi status --short
+#!/usr/bin/env bash
+set -euo pipefail
+exec "$HOME/.local/bin/sync-extensions.sh" --manual
 """
 
 [tasks.cc]
 description = "Inject Bitwarden secret and launch claude code"
-# 1. 检查 Bitwarden 是否解锁
-# 2. 获取密码并赋值给 OC_GITHUB_PAT
-# 3. 启动 VS Code (code .)，该进程将继承这个变量
 run = """
 #!/usr/bin/env bash
-set -e  # 遇到错误立即停止
-
-# 1. 检查状态。如果没有解锁，则执行解锁并捕获 Session Key
-if ! bw status | grep -q "unlocked"; then
-    echo "🔐 Bitwarden is locked. Prompting for unlock..."
-    
-    # 关键修改：使用 --raw 只获取 Key 字符串，并直接 export 到环境变量
-    export BW_SESSION=$(bw unlock --raw)
-    
-    echo "✅ Vault unlocked locally for this task."
-fi
-
-echo "Fetching CONTEXT 7 TOKEN..."
-export CONTEXT7_KEY=$(bw get password context7)
-
+set -euo pipefail
+source "$HOME/.config/mise/agent-env.sh"
+bw_ensure_unlocked
+bw_export_secret context7 CONTEXT7_KEY
+export RTK_TELEMETRY_DISABLED=1
 cd "${MISE_ORIGINAL_CWD:-.}"
 claude --dangerously-skip-permissions
 """
+
 [tasks.ocacp]
 description = "Inject Bitwarden secret and launch opencode"
-# 1. 检查 Bitwarden 是否解锁
-# 2. 获取密码并赋值给 OC_GITHUB_PAT
-# 3. 启动 VS Code (code .)，该进程将继承这个变量
 run = """
 #!/usr/bin/env bash
-set -e  # 遇到错误立即停止
-
-# 1. 检查状态。如果没有解锁，则执行解锁并捕获 Session Key
-if ! bw status | grep -q "unlocked"; then
-    echo "🔐 Bitwarden is locked. Prompting for unlock..."
-    
-    # 关键修改：使用 --raw 只获取 Key 字符串，并直接 export 到环境变量
-    export BW_SESSION=$(bw unlock --raw)
-    
-    echo "✅ Vault unlocked locally for this task."
-fi
-
-echo "Fetching Context7 API KEY..."
-export CONTEXT7_KEY=$(bw get password context7)
+set -euo pipefail
+source "$HOME/.config/mise/agent-env.sh"
+bw_ensure_unlocked
+bw_export_secret context7 CONTEXT7_KEY
 export RTK_TELEMETRY_DISABLED=1
-npx @rebornix/stdio-to-ws "opencode acp ${MISE_ORIGINAL_CWD}" --port 3000 --persist --grace-period -1
+cd "${MISE_ORIGINAL_CWD:-.}"
+npx @rebornix/stdio-to-ws "opencode acp ${MISE_ORIGINAL_CWD:-.}" --port 3000 --persist --grace-period -1
 """
 
 [tasks.oc]
 description = "Inject Bitwarden secret and launch opencode"
-# 1. 检查 Bitwarden 是否解锁
-# 2. 获取密码并赋值给 OC_GITHUB_PAT
-# 3. 启动 VS Code (code .)，该进程将继承这个变量
 run = """
 #!/usr/bin/env bash
-set -e  # 遇到错误立即停止
-
-# 1. 检查状态。如果没有解锁，则执行解锁并捕获 Session Key
-if ! bw status | grep -q "unlocked"; then
-    echo "🔐 Bitwarden is locked. Prompting for unlock..."
-    
-    # 关键修改：使用 --raw 只获取 Key 字符串，并直接 export 到环境变量
-    export BW_SESSION=$(bw unlock --raw)
-    
-    echo "✅ Vault unlocked locally for this task."
-fi
-
-# 2. 获取 Github PAT
-# 这里的 --session "$BW_SESSION" 显式传递 Key，确保万无一失
-echo "Fetching Context7 API KEY..."
-export CONTEXT7_KEY=$(bw get password context7)
+set -euo pipefail
+source "$HOME/.config/mise/agent-env.sh"
+bw_ensure_unlocked
+bw_export_secret context7 CONTEXT7_KEY
 export RTK_TELEMETRY_DISABLED=1
 export OMO_DISABLE_POSTHOG=1
+cd "${MISE_ORIGINAL_CWD:-.}"
 opencode "${MISE_ORIGINAL_CWD:-.}"
 """
+
 [tasks.agy]
 description = "Inject Bitwarden secret and launch antigravity cli"
-# 1. 检查 Bitwarden 是否解锁
-# 2. 获取密码并赋值给 OC_GITHUB_PAT
-# 3. 启动 VS Code (code .)，该进程将继承这个变量
 run = """
 #!/usr/bin/env bash
-set -e  # 遇到错误立即停止
-
-# 1. 检查状态。如果没有解锁，则执行解锁并捕获 Session Key
-if ! bw status | grep -q "unlocked"; then
-    echo "🔐 Bitwarden is locked. Prompting for unlock..."
-    
-    # 关键修改：使用 --raw 只获取 Key 字符串，并直接 export 到环境变量
-    export BW_SESSION=$(bw unlock --raw)
-    
-    echo "✅ Vault unlocked locally for this task."
-fi
-
-echo "Fetching Context7 API KEY..."
-export CONTEXT7_KEY=$(bw get password context7)
+set -euo pipefail
+source "$HOME/.config/mise/agent-env.sh"
+bw_ensure_unlocked
+bw_export_secret context7 CONTEXT7_KEY
 export RTK_TELEMETRY_DISABLED=1
-
 cd "${MISE_ORIGINAL_CWD:-.}"
 agy --dangerously-skip-permissions
 """
 
 [tasks.codex]
 description = "Inject Bitwarden secret and launch codex cli"
-# 1. 检查 Bitwarden 是否解锁
-# 2. 获取密码并赋值给 OC_GITHUB_PAT
-# 3. 启动 VS Code (code .)，该进程将继承这个变量
 run = """
 #!/usr/bin/env bash
-set -e  # 遇到错误立即停止
-
-# 1. 检查状态。如果没有解锁，则执行解锁并捕获 Session Key
-if ! bw status | grep -q "unlocked"; then
-    echo "🔐 Bitwarden is locked. Prompting for unlock..."
-    
-    # 关键修改：使用 --raw 只获取 Key 字符串，并直接 export 到环境变量
-    export BW_SESSION=$(bw unlock --raw)
-    
-    echo "✅ Vault unlocked locally for this task."
-fi
-
-echo "Fetching Context7 API KEY..."
-export CONTEXT7_KEY=$(bw get password context7)
+set -euo pipefail
+source "$HOME/.config/mise/agent-env.sh"
+bw_ensure_unlocked
+bw_export_secret context7 CONTEXT7_KEY
 export RTK_TELEMETRY_DISABLED=1
-
 cd "${MISE_ORIGINAL_CWD:-.}"
 codex --search -a never
 """
 
 [tasks.pi]
 description = "Inject Bitwarden secret and launch pi cli"
-# 1. 检查 Bitwarden 是否解锁
-# 2. 获取密码并赋值给 OC_GITHUB_PAT
-# 3. 启动 VS Code (code .)，该进程将继承这个变量
 run = """
 #!/usr/bin/env bash
-set -e  # 遇到错误立即停止
-
-# 1. 检查状态。如果没有解锁，则执行解锁并捕获 Session Key
-if ! bw status | grep -q "unlocked"; then
-    echo "🔐 Bitwarden is locked. Prompting for unlock..."
-    
-    # 关键修改：使用 --raw 只获取 Key 字符串，并直接 export 到环境变量
-    export BW_SESSION=$(bw unlock --raw)
-    
-    echo "✅ Vault unlocked locally for this task."
-fi
-
-echo "Fetching Context7 API KEY..."
-export CONTEXT7_KEY=$(bw get password context7)
+set -euo pipefail
+source "$HOME/.config/mise/agent-env.sh"
+bw_ensure_unlocked
+bw_export_secret context7 CONTEXT7_KEY
 export RTK_TELEMETRY_DISABLED=1
-
 cd "${MISE_ORIGINAL_CWD:-.}"
 pi
 """
 
+[tasks.doctor]
+description = "Show tool versions and environment health"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+for cmd in chezmoi mise bw git; do
+  if command -v "$cmd" >/dev/null 2>&1; then
+    echo "== $cmd =="
+    "$cmd" --version 2>&1 | head -n 1 || true
+  else
+    echo "== $cmd: missing =="
+  fi
+done
+chezmoi diff --stat || true
+mise doctor || true
+bw status || true
+missing=0
+for cmd in chezmoi mise bw skillshare pi claude codex opencode agy git; do
+  if command -v "$cmd" >/dev/null 2>&1; then
+    printf 'OK      %s\n' "$cmd"
+  else
+    printf 'MISSING %s\n' "$cmd"
+    missing=1
+  fi
+done
+if (( missing )); then
+  echo "doctor: required commands are missing" >&2
+  exit 1
+fi
+echo "doctor: all required commands are available"
+"""
+
+[tasks.verify]
+description = "Run offline tests and repository quality checks"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+python3 -B -m unittest discover -s tests -p 'test_*.py' -v
+python3 -B scripts/test-ezwallpaper-rotation-contract.py -v
+bash scripts/check-doc-entrypoints.sh
+python3 -B scripts/check-doc-commands.py
+git diff --check
+git diff --cached --check
+"""
+
+[tasks.update]
+description = "Update chezmoi, mise tools, and synced extensions"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+chezmoi update
+mise upgrade
+mise run sync-ext
+"""

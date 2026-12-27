@@ -1,6 +1,13 @@
 repos:
   - repo: local
     hooks:
+      - id: check-staged-secrets
+        name: Check staged age-encrypted secrets
+        entry: bash scripts/check-staged-secrets.sh
+        language: system
+        pass_filenames: false
+        files: '\.age$|chezmoi\.yaml\.tmpl$'
+
       - id: check-doc-entrypoints
         name: Check AGENTS.md / CLAUDE.md consistency
         entry: scripts/check-doc-entrypoints.sh

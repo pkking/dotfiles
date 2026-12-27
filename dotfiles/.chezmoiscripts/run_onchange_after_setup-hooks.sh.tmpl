@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if command -v pre-commit >/dev/null 2>&1; then
+  PRE_COMMIT=$(command -v pre-commit)
+elif [[ -x "$HOME/.local/share/mise/shims/pre-commit" ]]; then
+  PRE_COMMIT="$HOME/.local/share/mise/shims/pre-commit"
+elif [[ -x "$HOME/.local/bin/mise" ]]; then
+  PRE_COMMIT="$HOME/.local/bin/mise"
+  MISE_EXEC=1
+else
+  echo "setup-hooks: WARNING pre-commit is unavailable; skipping hook installation" >&2
+  exit 0
+fi
+
+if [[ "${MISE_EXEC:-0}" == 1 ]]; then
+  cd "{{ .chezmoi.sourceDir }}/.."
+  "$PRE_COMMIT" exec -- pre-commit install
+else
+  cd "{{ .chezmoi.sourceDir }}/.."
+  "$PRE_COMMIT" install
+fi

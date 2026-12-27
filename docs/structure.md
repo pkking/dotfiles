@@ -1,3 +1,7 @@
+# Historical / superseded
+
+> This is an early migration design document. Its proposed layout is no longer current; the authoritative repository structure and workflows are documented in [README.md](../README.md) and [AGENTS.md](../AGENTS.md).
+
 # Chezmoi 目录结构设计
 
 为了将现有的 dotfiles 仓库转换为由 [chezmoi](https://www.chezmoi.io/) 管理的结构，我们将遵循以下设计。

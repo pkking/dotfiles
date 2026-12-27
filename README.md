@@ -21,10 +21,10 @@
 - [x] [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) — `mise run agy`
 
 ### Dev Tools (managed by [mise](https://mise.jdx.dev/))
-- [x] Languages: Python 3.13, Node 24, Go, Rust (latest)
+- [x] Languages: Python 3.15, Node LTS, Go latest, Rust latest
 - [x] Package managers: [uv](https://docs.astral.sh/uv/), [bun](https://bun.sh/)
 - [x] CLI tools: [k9s](https://k9scli.io/), [ripgrep](https://github.com/BurntSushi/ripgrep), [GitHub CLI](https://cli.github.com/), [rtk](https://github.com/anthropics/rtk)
-- [x] Web: [vibe-kanban](https://github.com/nickhould/vibe-kanban), [@termly-dev/cli](https://github.com/termly-dev/cli)
+- [x] Web / AI tools: [vibe-kanban](https://github.com/nickhould/vibe-kanban), [Orca IDE](https://github.com/stablyai/orca) (`orca-ide`), and [Magpie](https://github.com/yetone/magpie), configured in `dotfiles/dot_config/mise/conf.d/*.toml.tmpl`
 - [x] Skills: [skillshare](https://github.com/runkids/skillshare) for cross-tool AI skill sync
 
 ### Dotfile management: [chezmoi](https://www.chezmoi.io/)
@@ -54,14 +54,24 @@
 
 ### Quick start
 
-- Install `git` and `fontconfig` which are used in the process below
+Supported scope: Linux (Debian/Ubuntu and Arch/CachyOS) is the primary target; some managed tools have macOS/Windows definitions, but the desktop and setup scripts are Linux-oriented.
 
-For Debian/Ubuntu users:
+Debian/Ubuntu prerequisites:
 
 ```bash
-sudo apt install git fontconfig zsh curl
-sudo apt install cmake g++ pkg-config libfontconfig1-dev libxcb-xfixes0-dev libxkbcommon-dev python3
-sh -c "$(curl -fsLS get.chezmoi.io)" -- -b $HOME/.local/bin
+sudo apt install git fontconfig zsh curl cmake g++ pkg-config libfontconfig1-dev libxcb-xfixes0-dev libxkbcommon-dev python3
+```
+
+Arch/CachyOS prerequisites:
+
+```bash
+sudo pacman -S --needed git fontconfig zsh curl base-devel cmake pkgconf libxcb libxkbcommon python
+```
+
+Install chezmoi:
+
+```bash
+sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"
 ```
 
 - This repository contains age-encrypted files. Before applying, restore the
@@ -69,21 +79,20 @@ sh -c "$(curl -fsLS get.chezmoi.io)" -- -b $HOME/.local/bin
   ~/.config/chezmoi/key.txt` (see "Recovery from another device"). Without
   the private key, `chezmoi apply` cannot decrypt these files.
 
-- Then initialize and apply the configuration:
+- Initialize, inspect the proposed changes, then apply. Always review `chezmoi diff` before applying:
 
 ```bash
 chezmoi init pkking
+chezmoi diff
 chezmoi apply
 ```
 
-### Recovery from another device 
+### Recovery from another device
 
-- install deps
+Install the prerequisites for your supported Linux distribution as listed in [Quick start](#quick-start), then install chezmoi:
 
 ```bash
-sudo apt install git fontconfig zsh curl
-sudo apt install cmake g++ pkg-config libfontconfig1-dev libxcb-xfixes0-dev libxkbcommon-dev python3
-sh -c "$(curl -fsLS get.chezmoi.io)" -- -b $HOME/.local/bin
+sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"
 ```
 
 - recover age key
@@ -95,27 +104,30 @@ nano ~/.config/chezmoi/key.txt
 chmod 600 ~/.config/chezmoi/key.txt
 ```
 
-- place chezmoi age key config in `~/.config/chezmoi/chezmoi.toml`
+- The repository manages `~/.config/chezmoi/chezmoi.yaml` from its template, so no separate `chezmoi.toml` is needed. Restore `key.txt` with mode `600`, then initialize, inspect, and apply:
 
-```toml
-# cat ~/.config/chezmoi/chezmoi.toml
-encryption = "age"
-[age]
-    identity = "~/.config/chezmoi/key.txt"
-    recipient = "age1..." # 你的公钥（可选配置，解密阶段主要依赖 identity）
+```bash
+chezmoi init pkking
+chezmoi diff
+chezmoi apply
 ```
 
 - Restore the GPG key used for the Debian Developer application using the [GPG key backup guide](backup/gnupg/README.md).
 
-- init dotfiles
-
-```bash
-chezmoi init --apply pkking
-```
-
 ~~Install tmux plugins by pressing `Ctrl + a` and `Shift+i`~~
 
 Now all `tmux plugins` will be installed on a new machine due to [this tip](https://github.com/tmux-plugins/tpm/blob/master/docs/automatic_tpm_installation.md)
+
+### Maintenance tasks
+
+- `mise run doctor` — report tool versions/status and check required commands.
+- `mise run verify` — run offline tests and repository quality checks.
+- `mise run update` — update chezmoi, mise-managed tools, and synced extensions.
+- `mise run sync-ext` — manually update/sync skillshare, update Pi extensions, re-add Pi settings, and show source status.
+- `mise run bootstrap` — install base languages first, then the remaining tools.
+- `mise run cc`, `mise run oc`, `mise run ocacp`, `mise run agy`, `mise run codex`, and `mise run pi` — launch the respective AI agents with Bitwarden-provided Context7 credentials.
+
+After apply, `run_after_90-sync-extensions.sh` syncs skillshare targets and Pi extensions only when the dotfiles source `HEAD` changes. Set `CHEZMOI_SKIP_SYNC_EXTENSIONS=1` to skip it for an apply.
 
 ### Handle sensitive data
 

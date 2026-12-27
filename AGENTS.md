@@ -3,100 +3,119 @@
 **Generated:** 2026-06-27
 **Branch:** master
 
-> **SYNC RULE**: This file and `CLAUDE.md` MUST be kept in sync for the sections: Overview, Structure, Where to Look, Commands. When updating one, update the other. CLAUDE.md additionally contains RTK instructions and Claude Code-specific guidance.
+> **SYNC RULE**: `CLAUDE.md` is a thin `@AGENTS.md` import and is enforced by `scripts/check-doc-entrypoints.sh`. `AGENTS.md` is the single source of truth; update only this file.
 
 ## OVERVIEW
-A `chezmoi`-managed dotfiles repository defining a Linux development environment (KDE Plasma, Starship, Alacritty, Cosmic Term, tmux, zellij, Zsh/Bash) with multiple AI coding agents (Claude Code, OpenCode, Pi, Codex, Antigravity CLI) all powered by Bitwarden secret injection via `mise` tasks.
+A chezmoi-managed Linux development environment (KDE Plasma, Niri/Noctalia, terminals, shells, and developer tools) with Claude Code, OpenCode, Pi, Codex, and Antigravity CLI launched through mise tasks using Bitwarden secret injection.
 
 ## STRUCTURE
-```
+```text
 .
-├── dotfiles/                          # Source configurations (maps to ~/)
-│   ├── .chezmoiscripts/               # Lifecycle scripts (run_once_, run_onchange_, run_after_)
-│   ├── dot_config/                    # Maps to ~/.config
-│   │   ├── alacritty/                 # Alacritty terminal config
-│   │   ├── chezmoi/                   # Chezmoi settings
-│   │   ├── cosmic/                    # Cosmic Term config
-│   │   ├── environment.d/             # Environment variables
-│   │   ├── fontconfig/                # Font configuration
-│   │   ├── mise/                      # Mise plugins & settings
-│   │   ├── opencode/                  # OpenCode config + skills
-│   │   ├── plasma-workspace/          # KDE Plasma workspace scripts
-│   │   ├── skillshare/                # Cross-tool AI skill sync
-│   │   ├── mise.toml                  # Tool versions + Bitwarden tasks
-│   │   └── starship.toml              # Starship prompt config
-│   ├── dot_gsd/agent/                 # GSD agent settings
-│   ├── dot_pi/agent/                  # Pi agent settings
-│   ├── dot_cargo/                     # Rust Cargo config
-│   ├── private_dot_ssh/               # SSH config (private)
-│   ├── private_dot_openclaw/          # OpenClaw config (private)
-│   ├── dot_bashrc.d/                  # Bash script snippets
-│   ├── dot_bashrc                     # Bash config
-│   ├── dot_zshrc                      # Zsh config (Oh My Zsh)
-│   ├── dot_tmux.conf                  # tmux config (with TPM)
-│   ├── dot_Xresources                 # X11 resources
-│   ├── dot_xinitrc                    # X session startup
-│   ├── dot_xprofile                   # X profile
-│   ├── dot_locale.conf                # Locale settings
-│   ├── dot_pip.conf                   # pip config
-│   ├── dot_uv.toml                    # uv config
-│   ├── dot_gitconfig.tmpl             # Git config (templated)
-│   └── .chezmoiexternal.toml.tmpl     # External tool auto-install definitions
-├── .chezmoiroot                       # Root pointer for chezmoi
-├── .chezmoi.yaml.tmpl                 # Chezmoi config template
-├── backup/                            # Encrypted GPG key backup (not applied by chezmoi)
-└── .chezmoignore                      # Ignore patterns
+├── .github/                           # GitHub workflows/templates
+├── .chezmoiroot                       # Chezmoi source root pointer
+├── .pre-commit-config.yaml            # Local repository hooks
+├── README.md                          # User setup and task documentation
+├── AGENTS.md                          # Project guidance (single source of truth)
+├── CLAUDE.md                          # Thin @AGENTS.md import
+├── docs/                              # User guides and historical design notes
+├── scripts/                           # Repository checks and maintenance scripts
+├── tests/                             # Python contract/unit tests
+├── backup/                            # Encrypted GPG key backup (outside chezmoi source)
+└── dotfiles/                          # Chezmoi source root; maps to ~/
+    ├── .chezmoiignore                # Source ignore rules
+    ├── .chezmoiscripts/              # Lifecycle scripts (run_once_, run_onchange_, run_after_)
+    ├── .chezmoiexternal.toml.tmpl    # External tool definitions
+    ├── dot_config/
+    │   ├── alacritty/                # Terminal and themes
+    │   ├── chezmoi/                  # Managed chezmoi.yaml template
+    │   ├── cosmic/                   # Cosmic Term
+    │   ├── environment.d/            # Environment variables
+    │   ├── ezwallpaper/              # Wallpaper rotation config/assets
+    │   ├── fontconfig/               # Font configuration
+    │   ├── mise/                     # Shared agent-env.sh helper
+    │   │   └── conf.d/               # Magpie and Orca tool templates
+    │   ├── niri/                     # Niri compositor
+    │   ├── noctalia/                 # Noctalia shell and palettes
+    │   ├── opencode/                 # OpenCode config and skills
+    │   ├── plasma-workspace/         # KDE workspace scripts
+    │   ├── sddm-wallpaper-sync/      # SDDM wallpaper config
+    │   ├── skillshare/               # Cross-agent skill targets
+    │   ├── systemd/user/             # User services
+    │   ├── mise.toml                 # Tools and mise tasks
+    │   └── starship.toml             # Prompt config
+    ├── dot_local/bin/                # User commands, including sync-extensions.sh
+    ├── dot_local/lib/                # User command support modules
+    ├── dot_local/share/              # User-managed shared assets
+    ├── dot_profile                    # Login shell profile
+    ├── dot_pi/agent/                 # Pi agent settings
+    ├── dot_gsd/agent/                # GSD agent settings
+    ├── dot_opencodereview/           # Open Code Review config
+    ├── dot_cargo/                    # Rust Cargo config
+    ├── dot_bashrc.d/                 # Bash snippets
+    ├── dot_zshrc                     # Zsh configuration
+    ├── dot_tmux.conf                 # tmux configuration
+    ├── dot_xinitrc / dot_xprofile    # X session startup
+    ├── dot_Xresources                # X11 resources
+    ├── private_dot_ssh/              # Private SSH config
+    └── private_dot_openclaw/         # Private OpenClaw config
 ```
 
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
-| Add/Edit Skills | `dotfiles/dot_config/opencode/skills/` | Use `skill-creator` / skillshare sync |
-| Change CLI Tools | `dotfiles/dot_config/mise.toml` | Managed by `mise` |
-| Modify Setup Scripts | `dotfiles/.chezmoiscripts/` | Idempotent bash scripts |
-| Update Templates | `.chezmoidata.toml`, `*.tmpl`, `.chezmoiexternal.toml.tmpl` | Go-style templating |
-| Add External Tools | `.chezmoiexternal.toml.tmpl` | Auto-download on apply |
-| AI Agent Config | `dotfiles/dot_pi/agent/`, `dotfiles/dot_gsd/agent/` | Encrypted auth + settings |
-| Bitwarden Tasks | `dotfiles/dot_config/mise.toml` | `[tasks.cc]`, `[tasks.oc]`, `[tasks.pi]`, etc. |
-| GPG Key Backup | `backup/gnupg/` | age-encrypted private key; restore steps in `backup/gnupg/README.md` |
+| Add/Edit Skills | `dotfiles/dot_config/opencode/skills/` | Use skillshare sync workflow |
+| Change CLI tools/tasks | `dotfiles/dot_config/mise.toml` | Tool versions and all managed tasks |
+| Add mise tool templates | `dotfiles/dot_config/mise/conf.d/` | Per-platform Magpie/Orca definitions |
+| Shared agent secrets | `dotfiles/dot_config/mise/agent-env.sh` | Bitwarden unlock and export helpers |
+| Setup scripts | `dotfiles/.chezmoiscripts/` | Idempotent chezmoi lifecycle scripts |
+| User commands | `dotfiles/dot_local/bin/` | Deployed to `~/.local/bin` |
+| Repository checks | `scripts/` | Staged secrets, docs, and CI quality checks |
+| Tests | `tests/` | Offline stdlib tests and contracts |
+| Templates | `*.tmpl`, `.chezmoidata.toml`, `.chezmoiexternal.toml.tmpl` | Go-style chezmoi templates |
+| AI agent config | `dotfiles/dot_pi/agent/`, `dotfiles/dot_gsd/agent/` | Managed agent settings |
+| GPG key backup | `backup/gnupg/` | Recovery steps in its README |
 
 ## CONVENTIONS
-- **Chezmoi**: Never apply automatically without explicit request. Always verify with `chezmoi diff`.
-- **Python Scripts**: PEP 8, Google-style docstrings, `snake_case`, type hints recommended.
-- **Bash Scripts**: Idempotent execution (`set -e`), output status via `echo`.
-- **Secrets**: Injected dynamically via Bitwarden CLI (`bw`) via `mise` tasks. Do not hardcode.
-- **mise tasks**: All AI agents launch via `mise run <name>` which handles BW unlock + secret injection.
+- **Chezmoi**: Never apply automatically without explicit request. Always inspect with `chezmoi diff` before applying.
+- **Python**: PEP 8, Google-style docstrings, `snake_case`; type hints recommended.
+- **Bash**: Idempotent lifecycle scripts; use `set -euo pipefail` where appropriate.
+- **Secrets**: Inject dynamically through Bitwarden/mise; never hardcode.
+- **mise tasks**: Agent launch tasks share `agent-env.sh` for Bitwarden and restore the original working directory.
 
-## ANTI-PATTERNS (THIS PROJECT)
-- **Hardcoding secrets** (Use `bw` integration via mise tasks)
-- **Running `chezmoi apply` blindly**
-- **Ignoring idempotency** in `.chezmoiscripts`
+## ANTI-PATTERNS
+- Hardcoding secrets.
+- Running `chezmoi apply` blindly.
+- Ignoring idempotency in `.chezmoiscripts`.
 
 ## UNIQUE STYLES
-- Environment relies on `mise` for tool management and `chezmoi` for dotfiles
-- All AI coding agents (claude, opencode, pi, codex, agy) share a common Bitwarden secret injection pattern
-- External tools (mise, fonts, yazi, zellij, etc.) auto-installed via `.chezmoiexternal.toml.tmpl`
-- Chinese mirrors configured for Rust (`rsproxy.cn`), Python/uv (`tuna.tsinghua.edu.cn`), and `GOTOOLCHAIN=local`
-- LiteLLM proxy used for Anthropic→Gemini routing (`ANTHROPIC_BASE_URL=http://127.0.0.1:4000`)
+- `mise` manages tools and `chezmoi` manages user dotfiles.
+- Agent launch tasks use Bitwarden-injected secrets; Pi uses the managed Magpie integration.
+- External tools and fonts are defined through mise and chezmoi external configuration.
+- Chinese mirrors are configured for Rust and Python; `GOTOOLCHAIN=local` is intentional.
 
 ## COMMANDS
 ```bash
-chezmoi apply             # Apply changes
-chezmoi diff              # View diff
-chezmoi add <path>        # Add new file
-chezmoi edit <path>       # Edit managed file
-chezmoi add --encrypt <p> # Add encrypted file
+chezmoi diff              # Review changes before applying
+chezmoi apply             # Apply reviewed changes
+chezmoi add <path>        # Add a managed path
+chezmoi edit <path>       # Edit a managed path
+chezmoi add --encrypt <p> # Add an encrypted path
 
-mise install              # Install all managed tools
-mise run bootstrap        # Bootstrap environment (languages first, then tools)
-mise run sync-ext        # Sync skillshare targets + update pi extensions + re-add pi settings
-mise run cc               # Launch Claude Code (with BW secrets)
-mise run oc               # Launch OpenCode (with BW secrets)
-mise run ocacp            # Launch OpenCode ACP mode (stdio-to-ws bridge, with BW secrets)
-mise run pi               # Launch Pi (with BW secrets)
-mise run codex            # Launch Codex CLI (with BW secrets)
-mise run agy              # Launch Antigravity CLI (with BW secrets)
+mise install              # Install managed tools
+mise run bootstrap        # Install languages first, then remaining tools
+mise run doctor           # Report versions/status and check required commands
+mise run verify           # Run offline tests and quality checks
+mise run update           # Update chezmoi, mise tools, and extensions
+mise run sync-ext         # Manual skillshare/Pi sync, re-add settings, show status
+mise run cc               # Launch Claude Code with Bitwarden secret injection
+mise run oc               # Launch OpenCode with Bitwarden secret injection
+mise run ocacp            # Launch OpenCode ACP bridge
+mise run pi               # Launch Pi with Bitwarden secret injection
+mise run codex            # Launch Codex CLI with Bitwarden secret injection
+mise run agy              # Launch Antigravity CLI with Bitwarden secret injection
 ```
+
+`run_after_90-sync-extensions.sh` syncs skillshare targets and Pi extensions after apply when dotfiles `HEAD` changes. Set `CHEZMOI_SKIP_SYNC_EXTENSIONS=1` to skip it.
 
 ## ISSUE CHECKPOINTS
 - **Resume**: For Issue-driven work, read the Issue and local checkpoint; reconcile discrepancies before continuing.
