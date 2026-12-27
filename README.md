@@ -6,10 +6,10 @@
 - [x] DE: [KDE Plasma](https://kde.org/) configs
 - [x] Wayland desktop: [Niri](https://github.com/YaLTeR/niri) + [Noctalia v5](https://noctalia.dev/), Tokyo Night palette, Omarchy wallpaper, dual-monitor layout and native idle locking — [setup guide](docs/niri-noctalia.md)
 - [x] Terminal: [Alacritty](https://alacritty.org/) (installed via mise, with a locally managed desktop entry) + [Cosmic Term](https://github.com/pop-os/cosmic-term) configs
-- [x] Terminal multiplexer: [tmux](https://github.com/tmux/tmux) configs
+- [x] Terminal multiplexer: [tmux](https://github.com/tmux/tmux) config only (tmux is not installed by this repo)
 - [x] Terminal multiplexer: [zellij](https://zellij.dev/) (auto-installed)
 - [x] Shell prompt: [Starship](https://starship.rs/) configs
-- [x] Shell: [Zsh](https://zsh.org/) (with [Oh My Zsh](https://ohmyz.sh/)) + [Bash](https://www.gnu.org/software/bash/)
+- [x] Shell: [Zsh](https://zsh.org/) without a framework — hand-written `.zshrc` with lazy-loaded zsh-autosuggestions, zsh-syntax-highlighting, zsh-history-substring-search, zsh-completions and fzf integration (Ctrl+R/T, Alt+C), plus [Bash](https://www.gnu.org/software/bash/)
 - [x] File manager: [Yazi](https://yazi-rs.github.io/) (auto-installed)
 - [x] Font: monospace font set to [Monaspace Nerd Fonts](https://monaspace.githubnext.com/) (auto-installed)
 
@@ -29,6 +29,7 @@
 
 ### Dotfile management: [chezmoi](https://www.chezmoi.io/)
 - [x] Pinned tools and fonts installed by chezmoi lifecycle script: mise, Monaspace fonts, skillshare, lazyssh, yazi, zellij
+- [x] The external installer records installed asset checksums in `~/.local/state/chezmoi-externals/` to skip re-downloads
 - [x] Alacritty desktop entry: local chezmoi template using the stable mise shim, independent of the compositor's PATH
 - [x] Encryption: age-encrypted files for personal tokens. The `backup/` directory is outside the chezmoi source root (`.chezmoiroot` = `dotfiles/`) and is never applied by `chezmoi apply`.
 
@@ -59,13 +60,13 @@ Supported scope: Linux (Debian/Ubuntu and Arch/CachyOS) is the primary target; s
 Debian/Ubuntu prerequisites:
 
 ```bash
-sudo apt install git fontconfig zsh curl cmake g++ pkg-config libfontconfig1-dev libxcb-xfixes0-dev libxkbcommon-dev python3
+sudo apt install git fontconfig zsh curl cmake g++ pkg-config libfontconfig1-dev libxcb-xfixes0-dev libxkbcommon-dev python3 fzf unzip zsh-autosuggestions zsh-syntax-highlighting
 ```
 
 Arch/CachyOS prerequisites:
 
 ```bash
-sudo pacman -S --needed git fontconfig zsh curl base-devel cmake pkgconf libxcb libxkbcommon python
+sudo pacman -S --needed git fontconfig zsh curl base-devel cmake pkgconf libxcb libxkbcommon python zsh-autosuggestions zsh-syntax-highlighting zsh-history-substring-search zsh-completions fzf unzip
 ```
 
 Install chezmoi:

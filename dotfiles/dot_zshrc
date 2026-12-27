@@ -94,19 +94,27 @@ _zs_lazy_init() {
         unset _fzf_cache
     fi
     # up/down = substring history search (superset of omz's prefix search)
-    source /usr/share/zsh/plugins/zsh-history-substring-search/zsh-history-substring-search.zsh
-    bindkey -M emacs '^[[A' history-substring-search-up
-    bindkey -M emacs '^[[B' history-substring-search-down
-    bindkey -M emacs "${terminfo[kcuu1]}" history-substring-search-up
-    bindkey -M emacs "${terminfo[kcud1]}" history-substring-search-down
-    bindkey -M emacs '^P' history-substring-search-up
-    bindkey -M emacs '^N' history-substring-search-down
+    if [[ -r /usr/share/zsh/plugins/zsh-history-substring-search/zsh-history-substring-search.zsh ]]; then
+        source /usr/share/zsh/plugins/zsh-history-substring-search/zsh-history-substring-search.zsh
+        bindkey -M emacs '^[[A' history-substring-search-up
+        bindkey -M emacs '^[[B' history-substring-search-down
+        bindkey -M emacs "${terminfo[kcuu1]}" history-substring-search-up
+        bindkey -M emacs "${terminfo[kcud1]}" history-substring-search-down
+        bindkey -M emacs '^P' history-substring-search-up
+        bindkey -M emacs '^N' history-substring-search-down
+    fi
     # syntax highlighting wraps the widgets defined above ...
-    source /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+    if [[ -r /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
+        source /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+    fi
     # ... then autosuggestions wraps last and is bound once (MANUAL_REBIND), because
     # the default per-prompt re-bind costs ~7ms on every prompt
-    source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
-    _zsh_autosuggest_start
+    _zs_autosuggest_loaded=0
+    if [[ -r /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh ]]; then
+        source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+        _zs_autosuggest_loaded=1
+    fi
+    (( _zs_autosuggest_loaded )) && _zsh_autosuggest_start
 }
 if [[ -t 0 ]]; then
     zle -N zle-line-init _zs_lazy_init      # tty: load right after the prompt is drawn

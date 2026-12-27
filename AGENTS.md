@@ -1,6 +1,6 @@
 # PROJECT KNOWLEDGE BASE
 
-**Generated:** 2026-06-27
+**Generated:** 2026-12-26
 **Branch:** master
 
 > **SYNC RULE**: `CLAUDE.md` is a thin `@AGENTS.md` import and is enforced by `scripts/check-doc-entrypoints.sh`. `AGENTS.md` is the single source of truth; update only this file.
@@ -51,8 +51,9 @@ A chezmoi-managed Linux development environment (KDE Plasma, Niri/Noctalia, term
     ├── dot_gsd/agent/                # GSD agent settings
     ├── dot_opencodereview/           # Open Code Review config
     ├── dot_cargo/                    # Rust Cargo config
+    ├── dot_bashrc                   # Bash configuration
     ├── dot_bashrc.d/                 # Bash snippets
-    ├── dot_zshrc                     # Zsh configuration
+    ├── dot_zshrc                     # Framework-less Zsh; lazy-loaded plugins and cached init files
     ├── dot_tmux.conf                 # tmux configuration
     ├── dot_xinitrc / dot_xprofile    # X session startup
     ├── dot_Xresources                # X11 resources
@@ -73,6 +74,7 @@ A chezmoi-managed Linux development environment (KDE Plasma, Niri/Noctalia, term
 | Tests | `tests/` | Offline stdlib tests and contracts |
 | Templates | `*.tmpl`, `.chezmoidata.toml` | Go-style chezmoi templates |
 | AI agent config | `dotfiles/dot_pi/agent/`, `dotfiles/dot_gsd/agent/` | Managed agent settings |
+| Shell / prompt / completion | `dotfiles/dot_zshrc`, `dotfiles/dot_config/starship.toml` | Framework-less zsh; caches live in `~/.cache/zsh/` |
 | GPG key backup | `backup/gnupg/` | Recovery steps in its README |
 
 ## CONVENTIONS
@@ -89,6 +91,9 @@ A chezmoi-managed Linux development environment (KDE Plasma, Niri/Noctalia, term
 
 ## UNIQUE STYLES
 - `mise` manages tools and `chezmoi` manages user dotfiles.
+- Zsh has no framework and loads compinit, fzf, syntax-highlighting, and autosuggestions lazily after the first prompt; do not add synchronous `source` calls at the top level of `.zshrc`.
+- mise uses shims plus a cached global `[env]` file (`~/.cache/zsh/mise-env.zsh`), rebuilt when mise config, installs, or binary changes, instead of a per-prompt `mise activate` hook.
+- Starship is invoked through its real binary with a cached init script (`~/.cache/zsh/starship-init.zsh`) to avoid mise shim overhead per prompt.
 - Agent launch tasks use Bitwarden-injected secrets; Pi uses the managed Magpie integration.
 - External tools and fonts are installed by checksum-pinned chezmoi lifecycle scripts; versions and asset digests live in `.chezmoidata.toml`.
 - Chinese mirrors are configured for Rust and Python; `GOTOOLCHAIN=local` is intentional.
