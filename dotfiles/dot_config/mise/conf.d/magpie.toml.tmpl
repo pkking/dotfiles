@@ -1,0 +1,5 @@
+{{ if eq .chezmoi.os "linux" }}
+# Magpie self-updates in place, so mise's recorded version can lag harmlessly; `mise upgrade` reinstalls latest.
+[tools]
+"github:yetone/magpie" = { version = "latest", asset_pattern = "{{ if eq .chezmoi.arch "arm64" }}magpie-linux-arm64{{ else }}magpie-linux-amd64{{ end }}", rename_exe = "magpie" }
+{{ end }}
