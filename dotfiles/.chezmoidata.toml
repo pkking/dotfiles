@@ -2,10 +2,6 @@ name = "lichaoran"
 email = "pkwarcraft@gmail.com"
 
 # Checksums are SHA-256 digests of the exact downloaded release assets.
-[externals.oh_my_zsh]
-commit = "85eb471f60886ff4344dc7ede65b247640ccb287"
-sha256 = "ce7c42a5ae3fdc5fc5942e2eb5cd6934c8263932bd0ce7ea56058285c5faa721"
-
 [externals.mise]
 version = "v2026.12.19"
 

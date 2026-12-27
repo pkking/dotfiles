@@ -1,50 +1,8 @@
-# Path to your oh-my-zsh installation.
-export ZSH="$HOME/.oh-my-zsh"
+# vim: set ft=zsh:
 
-# Set name of the theme to load --- if set to "random", it will
-# load a random theme each time oh-my-zsh is loaded, in which case,
-# to know which theme was loaded, run: echo $RANDOM_THEME
-# See https://github.com/ohmyzsh/ohmyzsh/wiki/Themes
-ZSH_THEME=""
+# ── environment ──────────────────────────────────────────────────────────────
+export PATH=$PATH:$HOME/.local/bin:$HOME/.nix-profile/bin
 
-# Which plugins would you like to load?
-# Standard plugins can be found in $ZSH/plugins/
-# Custom plugins may be added to $ZSH_CUSTOM/plugins/
-# Example format: plugins=(rails git textmate ruby python)
-# Add wisely, as too many plugins slow down shell startup.
-plugins=(git)
-
-export ZSH_CACHE_DIR="$HOME/.cache/oh-my-zsh"
-[[ ! -d "$ZSH_CACHE_DIR" ]] && mkdir -p "$ZSH_CACHE_DIR"
-
-source $ZSH/oh-my-zsh.sh
-
-# User configuration
-
-# export MANPATH="/usr/local/man:$MANPATH"
-
-# You may need to manually set your language environment
-# export LANG=en_US.UTF-8
-
-# Preferred editor for local and remote sessions
-# if [[ -n $SSH_CONNECTION ]]; then
-#   export EDITOR='vim'
-# else
-#   export EDITOR='nvim'
-# fi
-
-# Compilation flags
-# export ARCHFLAGS="-arch x86_64"
-
-# Set personal aliases, overriding those provided by oh-my-zsh libs,
-# plugins, and themes. Aliases can be placed here, though oh-my-zsh
-# users are encouraged to define aliases within a separate file,
-# like OH_MY_ZSH/custom/aliases.zsh, or in an external file, like
-# ~/.oh-my-zsh/custom/aliases.zsh.
-#
-# Example aliases
-# alias zshconfig="mate ~/.zshrc"
-# alias ohmyzsh="mate ~/.oh-my-zsh"
 if command -v nvim >/dev/null 2>&1; then
     alias vi='nvim'
     alias vim='nvim'
@@ -53,33 +11,220 @@ else
     export EDITOR='vi'
 fi
 [ -d /opt/anaconda/bin ] && alias conda='/opt/anaconda/bin/conda'
-mkdir -p $HOME/.local/bin
-export PATH=$PATH:$HOME/.local/bin:$HOME/.nix-profile/bin
-# homebrew
-if command -v brew >/dev/null 2>&1; then
-    eval "$(brew shellenv)"
-elif [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
-    eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+
+# homebrew (static; replaces the ~6ms `brew shellenv` subprocess)
+if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+    export HOMEBREW_PREFIX="/home/linuxbrew/.linuxbrew"
+    export HOMEBREW_CELLAR="$HOMEBREW_PREFIX/Cellar"
+    export HOMEBREW_REPOSITORY="$HOMEBREW_PREFIX/Homebrew"
+    export PATH="$HOMEBREW_PREFIX/bin:$HOMEBREW_PREFIX/sbin:$PATH"
+    export INFOPATH="$HOMEBREW_PREFIX/share/info:${INFOPATH:-}"
+    [ -z "${MANPATH-}" ] || {
+        export MANPATH="${MANPATH%"${MANPATH##*[!:]}"}"
+        export MANPATH=":${MANPATH#"${MANPATH%%[!:]*}"}"
+    }
 fi
 
-# mise
-if command -v mise >/dev/null 2>&1; then
-    eval "$(mise activate zsh)"
-fi
-#eval "$(mise activate zsh --shims)"
-# starship
-if command -v starship >/dev/null 2>&1; then
-    eval "$(starship init zsh)"
+# mise: shims give per-directory tool versions without a per-prompt hook.
+# The global [env] block from mise.toml (GOROOT, CARGO_HOME, RUSTUP_*, UV_INDEX,
+# GOTOOLCHAIN, ...) is cached and exported here, so shell variables match
+# `mise env`; only project-local [env] blocks are not injected (use full
+# `mise activate zsh` if you ever need those).
+if [ -d "$HOME/.local/share/mise/shims" ]; then
+    # static equivalent of `mise activate zsh --shims` (that call costs ~4ms)
+    export PATH="$HOME/.local/share/mise/shims:$PATH"
+    _mise_env_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/mise-env.zsh"
+    # rebuild the cache when any mise input changed: global config, conf.d,
+    # the mise binary, or an installs/<tool> dir (new version / `latest` moved)
+    _mise_newest=( ~/.config/mise.toml(Nom[1]) ~/.config/mise/config.toml(Nom[1])
+        ~/.config/mise/conf.d/*.toml(Nom[1]) ~/.local/share/mise/installs/*(Nom[1])
+        ~/.local/bin/mise(Nom[1]) )
+    _mise_stale=0
+    for _f in $_mise_newest; do
+        [[ $_f -nt $_mise_env_cache ]] && _mise_stale=1
+    done
+    if [[ ! -s $_mise_env_cache ]] || (( _mise_stale )); then
+        mise env -s zsh 2>/dev/null | grep -v '^export PATH=' >| "$_mise_env_cache"
+    fi
+    source "$_mise_env_cache"
+    unset _mise_env_cache _mise_newest _mise_stale _f
 fi
 
+# starship: call the real binary (a mise shim adds ~10ms per prompt) and cache
+# its init script, so startup does not spawn starship to generate it
+_starship_bin="$HOME/.local/share/mise/installs/starship/latest/.mise-bins/starship"
+[[ -x $_starship_bin ]] || _starship_bin="$(command -v starship 2>/dev/null)"
+if [[ -n $_starship_bin ]]; then
+    export PATH="${_starship_bin:h}:$PATH"
+    _starship_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/starship-init.zsh"
+    if [[ ! -s $_starship_cache || $_starship_bin -nt $_starship_cache ]]; then
+        "$_starship_bin" init zsh >| "$_starship_cache" 2>/dev/null
+    fi
+    source "$_starship_cache"
+    unset _starship_bin _starship_cache
+fi
 
-# Feed chezmoi's GitHub API calls with gh's token (nothing stored in plaintext).
-# Avoids anonymous GitHub API rate limits (60/h per IP) that break
-# gitHubLatestRelease / gitHubLatestTag templates in .chezmoiexternal.toml.tmpl.
+# ── completion (replaces omz's compinit/compaudit: -C skips the ~8ms audit) ──
+[[ -d ${XDG_CACHE_HOME:-$HOME/.cache}/zsh ]] || mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}/zsh"
+autoload -Uz compinit add-zsh-hook
+
+# Heavy interactive pieces (~30ms in total) load when the line editor starts,
+# i.e. right after the first prompt is already on screen. Tab completion,
+# suggestions and highlighting are active before the first keystroke, while
+# both `zsh -c` startup and time-to-first-prompt stay minimal.
+_zs_lazy_loaded=0
+_zs_lazy_init() {
+    (( _zs_lazy_loaded )) && return
+    _zs_lazy_loaded=1
+    compinit -C -d "${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompdump-${HOST}-${ZSH_VERSION}"
+    autoload -U +X bashcompinit && bashcompinit
+    # fzf: Ctrl+T files, Ctrl+R history, Alt+C cd
+    command -v fzf >/dev/null 2>&1 && eval "$(fzf --zsh 2>/dev/null)"
+    # fish-style autosuggestions
+    source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+    _zsh_autosuggest_start
+    # up/down = substring history search (superset of omz's prefix search)
+    source /usr/share/zsh/plugins/zsh-history-substring-search/zsh-history-substring-search.zsh
+    bindkey -M emacs '^[[A' history-substring-search-up
+    bindkey -M emacs '^[[B' history-substring-search-down
+    bindkey -M emacs "${terminfo[kcuu1]}" history-substring-search-up
+    bindkey -M emacs "${terminfo[kcud1]}" history-substring-search-down
+    bindkey -M emacs '^P' history-substring-search-up
+    bindkey -M emacs '^N' history-substring-search-down
+    # syntax highlighting must be sourced last so it wraps the other widgets
+    source /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+}
+if [[ -t 0 ]]; then
+    zle -N zle-line-init _zs_lazy_init      # tty: load right after the prompt is drawn
+else
+    add-zsh-hook precmd _zs_lazy_init      # piped interactive shell: no ZLE
+fi
+
+# behaviour + styles ported from omz lib/completion.zsh
+zmodload -i zsh/complist
+WORDCHARS=''
+unsetopt menu_complete flowcontrol
+setopt auto_menu complete_in_word always_to_end
+bindkey -M menuselect '^o' accept-and-infer-next-history
+zstyle ':completion:*:*:*:*:*' menu select
+zstyle ':completion:*' matcher-list 'm:{[:lower:][:upper:]}={[:upper:][:lower:]}' 'r:|=*' 'l:|=* r:|=*'
+zstyle ':completion:*' special-dirs true
+zstyle ':completion:*' list-colors ''
+zstyle ':completion:*:*:kill:*:processes' list-colors '=(#b) #([0-9]#) ([0-9a-z-]#)*=01;34=0=01'
+zstyle ':completion:*:*:*:*:processes' command "ps -u $USERNAME -o pid,user,comm -w -w"
+zstyle ':completion:*:cd:*' tag-order local-directories directory-stack path-directories
+zstyle ':completion:*' use-cache yes
+zstyle ':completion:*' cache-path "${XDG_CACHE_HOME:-$HOME/.cache}/zsh"
+zstyle ':completion:*:*:*:users' ignored-patterns \
+    adm amanda apache at avahi avahi-autoipd beaglidx bin cacti canna \
+    clamav daemon dbus distcache dnsmasq dovecot fax ftp games gdm \
+    gkrellmd gopher hacluster haldaemon halt hsqldb ident junkbust kdm \
+    ldap lp mail mailman mailnull man messagebus mldonkey mysql nagios \
+    named netdump news nfsnobody nobody nscd ntp nut nx obsrun openvpn \
+    operator pcap polkitd postfix postgres privoxy pulse pvm quagga radvd \
+    rpc rpcuser rpm rtkit scard shutdown squid sshd statd svn sync tftp \
+    usbmux uucp vcsa wwwrun xfs '_*'
+zstyle '*' single-ignored show
+
+# fish-like additions: typo tolerance + described groups
+zstyle ':completion:*' completer _expand _complete _correct _approximate
+zstyle ':completion:*' group-name ''
+zstyle ':completion:*:descriptions' format '%F{yellow}-- %d --%f'
+
+# ── history (same options omz's lib/history.zsh set) ─────────────────────────
+HISTFILE="$HOME/.zsh_history"
+HISTSIZE=50000
+SAVEHIST=10000
+setopt extended_history hist_expire_dups_first hist_ignore_dups hist_ignore_space hist_verify share_history
+
+# ── shell behaviour (ported from omz libs) ───────────────────────────────────
+setopt auto_cd auto_pushd pushd_ignore_dups pushdminus
+setopt interactive_comments multios long_list_jobs
+setopt prompt_subst alwaystoend complete_in_word
+export PAGER=${PAGER:-less}
+export LESS=${LESS:--R}
+
+# ── key bindings ─────────────────────────────────────────────────────────────
+bindkey -e
+
+autoload -Uz bracketed-paste-magic url-quote-magic
+zle -N bracketed-paste bracketed-paste-magic
+zle -N self-insert url-quote-magic
+
+# ── fish-style interactive plugin settings (sourced lazily, see _zs_lazy_init) ─
+ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=8'
+ZSH_AUTOSUGGEST_STRATEGY=(history completion)
+
+
+# ── aliases ──────────────────────────────────────────────────────────────────
+alias ls='ls --color=tty'
+alias l='ls -lah'
+alias la='ls -lAh'
+alias ll='ls -lh'
+alias lsa='ls -lah'
+alias md='mkdir -p'
+alias rd=rmdir
+alias -- -='cd -'
+alias 1='cd -1'
+alias 2='cd -2'
+alias 3='cd -3'
+alias 4='cd -4'
+alias 5='cd -5'
+alias 6='cd -6'
+alias 7='cd -7'
+alias 8='cd -8'
+alias 9='cd -9'
+alias -g ...='../..'
+alias -g ....='../../..'
+alias -g .....='../../../..'
+alias -g ......='../../../../..'
+alias _='sudo '
+history() { if (( $# == 0 )); then fc -l 1; else fc -l "$@"; fi }
+alias grep='grep --color=auto --exclude-dir={.bzr,CVS,.git,.hg,.svn,.idea,.tox,.venv,venv}'
+alias egrep='grep -E'
+alias fgrep='grep -F'
+
+# ── terminal title / cwd reporting (ported from omz termsupport) ─────────────
+_zs_set_title() {   # $1 = window title, $2 = tab title (defaults to $1)
+    [[ -n "${INSIDE_EMACS:-}" && "$INSIDE_EMACS" != vterm ]] && return
+    [[ -w /dev/tty ]] || return
+    local win="${1//[[:cntrl:]]/ }" tab="${2:-${1//[[:cntrl:]]/ }}"
+    print -rn -- $'\e]2;'"$win"$'\a\e]1;'"$tab"$'\a' > /dev/tty
+}
+_zs_precmd_title() {
+    local pwd_disp="${PWD/#$HOME/~}"
+    _zs_set_title "${USER}@${HOST%%.*}:${pwd_disp}"
+    [[ -w /dev/tty ]] && printf '\e]7;file://%s%s\e\\' "${HOST}" "${PWD}" > /dev/tty
+}
+_zs_preexec_title() {
+    local cmd="${1//$'\n'/ }"
+    (( ${#cmd} > 60 )) && cmd="${cmd[1,60]}..."
+    _zs_set_title "$cmd"
+}
+add-zsh-hook precmd _zs_precmd_title
+add-zsh-hook preexec _zs_preexec_title
+
+# ── clipboard (wl-copy / xclip / xsel) ───────────────────────────────────────
+if command -v wl-copy >/dev/null 2>&1; then
+    clipcopy() { wl-copy < "${1:-/dev/stdin}"; }
+    clippaste() { wl-paste --no-newline; }
+elif command -v xclip >/dev/null 2>&1; then
+    clipcopy() { xclip -selection clipboard < "${1:-/dev/stdin}"; }
+    clippaste() { xclip -selection clipboard -o; }
+elif command -v xsel >/dev/null 2>&1; then
+    clipcopy() { xsel --clipboard < "${1:-/dev/stdin}"; }
+    clippaste() { xsel --clipboard -o; }
+fi
+
+# ── chezmoi: fetch gh token lazily instead of on every shell start (~22ms) ───
 if command -v gh >/dev/null 2>&1; then
-    _gh_token="$(gh auth token 2>/dev/null)"
-    [ -n "$_gh_token" ] && export CHEZMOI_GITHUB_TOKEN="$_gh_token"
-    unset _gh_token
+    chezmoi() {
+        if [[ -z "${CHEZMOI_GITHUB_TOKEN-}" ]]; then
+            local _t
+            _t="$(command gh auth token 2>/dev/null)" && export CHEZMOI_GITHUB_TOKEN="$_t"
+        fi
+        command chezmoi "$@"
+    }
 fi
 
 # Auto-sync skillshare skills into the chezmoi dotfiles source after any

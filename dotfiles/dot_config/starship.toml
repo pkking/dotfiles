@@ -9,12 +9,12 @@
 # prompt character
 
 # Commands may be slower in restricted environments, e.g. containers
-command_timeout = 10000
+command_timeout = 500
 
 format = """$sudo$username$hostname$directory$git_branch$git_commit$git_state$git_status\
 $fill\
 $jobs$status$cmd_duration\
-$nix_shell$terraform${custom.terraform}${custom.terragrunt}$kubernetes$python$aws$nodejs$docker_context$golang${custom.loadavg-linux}${custom.loadavg-mac}${custom.disk-linux}${custom.disk-mac}$memory_usage$time$os
+$nix_shell$terraform${custom.terraform}${custom.terragrunt}$kubernetes$python$aws$nodejs$docker_context$golang${custom.loadavg-linux}${custom.loadavg-mac}${custom.disk-linux}${custom.disk-mac}$memory_usage$time[ ❮ ](#767676)[](bold cyan)
 $character"""
 
 # TODO: transient prompt released in v1.10.1
@@ -34,7 +34,7 @@ error_symbol = "[✗](bold red)"
 ### Left prompt
 
 [sudo]
-disabled = false
+disabled = true
 symbol = "🧙"
 format = "[$symbol]($style)"
 
@@ -152,7 +152,7 @@ format = "([ ❮ ](#767676)[$time]($style))"
 disabled = true
 
 [os]
-disabled = false
+disabled = true
 format = "[ ❮ ](#767676)[$symbol]($style)"
 
 [os.symbols]
@@ -206,7 +206,7 @@ os = "macos"
 
 [custom.loadavg-linux]
 description = "Show load average"
-command = "cat /proc/loadavg | cut -d' ' -f 2"
+command = "cut -d' ' -f 2 /proc/loadavg"
 style = "#5f8787"
 format = "([ ❮ ](#767676)[$output ]($style))"
 when = "true"

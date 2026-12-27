@@ -15,12 +15,6 @@ path = "mise/bin/mise"
 executable = true
 checksum.sha256 = "{{ $mise.sha256 }}"
 
-[".oh-my-zsh"]
-type = "archive"
-url = "https://github.com/ohmyzsh/ohmyzsh/archive/{{ .externals.oh_my_zsh.commit }}.tar.gz"
-stripComponents = 1
-checksum.sha256 = "{{ .externals.oh_my_zsh.sha256 }}"
-
 [".local/share/fonts"]
 type = "archive"
 url = "https://github.com/githubnext/monaspace/releases/download/{{ .externals.monaspace.version }}/{{ .externals.monaspace.asset }}"
