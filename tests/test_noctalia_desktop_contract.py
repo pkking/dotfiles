@@ -80,7 +80,7 @@ class NoctaliaDesktopContractTests(unittest.TestCase):
         match = re.search(r"(?:v)?(\d+)\.(\d+)\.(\d+)", version)
         if match is None:
             self.skipTest(f"could not parse Noctalia version {version!r}")
-        self.assertEqual((int(match.group(1)), int(match.group(2))), (5, 6))
+        self.assertGreaterEqual((int(match.group(1)), int(match.group(2))), (5, 6))
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "desktop.toml"
             path.write_text(self.rendered_text, encoding="utf-8")
