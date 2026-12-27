@@ -3,3 +3,23 @@
 **/*.pyc
 
 {{ if ne .chezmoi.os "linux" }}.local/share/applications/dev.orca.Orca.desktop{{ end }}
+
+# Pi models.json is regenerated at runtime by magpie.
+.pi/agent/models.json
+
+# Magpie runtime/state files (never track).
+.config/magpie/usage.jsonl
+.config/magpie/affinity.json
+.config/magpie/quota-history.json
+.config/magpie/quota-misses.json
+.config/magpie/routing/**
+.config/magpie/auto-backups/**
+.config/magpie/icons/**
+.config/magpie/logins.json
+.config/magpie/logins.json.bak
+.config/magpie/stash.json
+.config/magpie/served.json
+.config/magpie/gateway.json
+.config/magpie/balance-probes.json
+.config/magpie/codex-portable.json
+.config/magpie/*.lock
