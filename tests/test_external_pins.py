@@ -10,26 +10,29 @@ import tomllib
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-TEMPLATE = ROOT / "dotfiles/.chezmoiexternal.toml.tmpl"
+DATA = ROOT / "dotfiles/.chezmoidata.toml"
+EXTERNAL_TEMPLATE = ROOT / "dotfiles/.chezmoiexternal.toml.tmpl"
 CHEZMOI = shutil.which("chezmoi")
-EXPECTED_PATHS = {
-    ".local/bin/mise": "mise/bin/mise",
-    ".oh-my-zsh": None,
-    ".local/share/fonts": "monaspace",
-    ".local/bin/skillshare": "skillshare",
-    ".local/bin/lazyssh": "lazyssh",
-    ".local/bin/yazi": None,
-    ".local/bin/zellij": "zellij",
-}
 
 
 @unittest.skipUnless(CHEZMOI, "chezmoi is required to render dotfiles templates")
 class ExternalPinTests(unittest.TestCase):
-    """Ensure external URLs and checksums render without dynamic lookups."""
+    """Ensure all pinned checksums reach the rendered installer script."""
 
-    def test_pins_render_offline_as_valid_toml(self) -> None:
-        source = TEMPLATE.read_text(encoding="utf-8")
-        self.assertNotIn("gitHubLatestRelease", source)
+    def test_pins_render_offline_into_installer_script(self) -> None:
+        data = tomllib.loads(DATA.read_text(encoding="utf-8"))
+        checksums: list[str] = []
+        for name, config in data["externals"].items():
+            if name == "monaspace":
+                checksums.append(config["sha256"])
+                continue
+            for os_config in config.values():
+                if not isinstance(os_config, dict):
+                    continue
+                for platform_config in os_config.values():
+                    if isinstance(platform_config, dict) and "sha256" in platform_config:
+                        checksums.append(platform_config["sha256"])
+
         result = subprocess.run(
             [
                 CHEZMOI,
@@ -37,27 +40,21 @@ class ExternalPinTests(unittest.TestCase):
                 "--source",
                 "dotfiles",
                 "-f",
-                "dotfiles/.chezmoiexternal.toml.tmpl",
+                "dotfiles/.chezmoiscripts/run_onchange_after_install-externals.sh.tmpl",
             ],
             cwd=ROOT,
             check=True,
             capture_output=True,
             text=True,
         )
-        data = tomllib.loads(result.stdout)
-        self.assertEqual(set(data), set(EXPECTED_PATHS))
-        for target, expected_path in EXPECTED_PATHS.items():
-            with self.subTest(target=target):
-                entry = data[target]
-                self.assertEqual(entry["type"], "archive" if target in {".oh-my-zsh", ".local/share/fonts"} else "archive-file")
-                self.assertRegex(entry["checksum"]["sha256"], r"^[0-9a-f]{64}$")
-                url = entry["url"]
-                self.assertNotRegex(url, r"(?i)(latest|/master(?:\.tar\.gz)?(?:$|[?#]))")
-                if expected_path is not None:
-                    self.assertEqual(entry["path"], expected_path)
-                if target == ".oh-my-zsh":
-                    self.assertRegex(url, r"/archive/[0-9a-f]{40}\.tar\.gz$")
-                    self.assertEqual(entry["stripComponents"], 1)
+        rendered = result.stdout
+        self.assertTrue(rendered.startswith("#!/usr/bin/env bash"))
+        self.assertFalse(EXTERNAL_TEMPLATE.exists())
+        self.assertNotRegex(rendered, r"(?i)(latest|/master(?:[./?#]|$))")
+        for checksum in checksums:
+            with self.subTest(checksum=checksum):
+                self.assertRegex(checksum, r"^[0-9a-f]{64}$")
+                self.assertIn(checksum, rendered)
 
 
 if __name__ == "__main__":

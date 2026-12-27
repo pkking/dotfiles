@@ -23,8 +23,8 @@ A chezmoi-managed Linux development environment (KDE Plasma, Niri/Noctalia, term
 ├── backup/                            # Encrypted GPG key backup (outside chezmoi source)
 └── dotfiles/                          # Chezmoi source root; maps to ~/
     ├── .chezmoiignore                # Source ignore rules
-    ├── .chezmoiscripts/              # Lifecycle scripts (run_once_, run_onchange_, run_after_)
-    ├── .chezmoiexternal.toml.tmpl    # External tool definitions
+    ├── .chezmoidata.toml             # Pinned external asset versions and checksums
+    ├── .chezmoiscripts/              # Lifecycle and checksum-pinned external asset installers
     ├── dot_config/
     │   ├── alacritty/                # Terminal and themes
     │   ├── chezmoi/                  # Managed chezmoi.yaml template
@@ -67,11 +67,11 @@ A chezmoi-managed Linux development environment (KDE Plasma, Niri/Noctalia, term
 | Change CLI tools/tasks | `dotfiles/dot_config/mise.toml` | Tool versions and all managed tasks |
 | Add mise tool templates | `dotfiles/dot_config/mise/conf.d/` | Per-platform Magpie/Orca definitions |
 | Shared agent secrets | `dotfiles/dot_config/mise/agent-env.sh` | Bitwarden unlock and export helpers |
-| Setup scripts | `dotfiles/.chezmoiscripts/` | Idempotent chezmoi lifecycle scripts |
+| `dotfiles/.chezmoiscripts/` | Setup and checksum-pinned external asset installation |
 | User commands | `dotfiles/dot_local/bin/` | Deployed to `~/.local/bin` |
 | Repository checks | `scripts/` | Staged secrets, docs, and CI quality checks |
 | Tests | `tests/` | Offline stdlib tests and contracts |
-| Templates | `*.tmpl`, `.chezmoidata.toml`, `.chezmoiexternal.toml.tmpl` | Go-style chezmoi templates |
+| Templates | `*.tmpl`, `.chezmoidata.toml` | Go-style chezmoi templates |
 | AI agent config | `dotfiles/dot_pi/agent/`, `dotfiles/dot_gsd/agent/` | Managed agent settings |
 | GPG key backup | `backup/gnupg/` | Recovery steps in its README |
 
@@ -90,7 +90,7 @@ A chezmoi-managed Linux development environment (KDE Plasma, Niri/Noctalia, term
 ## UNIQUE STYLES
 - `mise` manages tools and `chezmoi` manages user dotfiles.
 - Agent launch tasks use Bitwarden-injected secrets; Pi uses the managed Magpie integration.
-- External tools and fonts are defined through mise and chezmoi external configuration.
+- External tools and fonts are installed by checksum-pinned chezmoi lifecycle scripts; versions and asset digests live in `.chezmoidata.toml`.
 - Chinese mirrors are configured for Rust and Python; `GOTOOLCHAIN=local` is intentional.
 
 ## COMMANDS

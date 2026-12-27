@@ -144,7 +144,6 @@ Niri 中旧的 v2rayN 启动项已移除：当前机器使用 Clash Verge TUN，
 
 - Niri `Super+T` 使用 `spawn-sh "exec \"$HOME/.local/share/mise/shims/alacritty\""`。
 - 桌面条目的 `Exec`、`TryExec` 和 New Terminal 动作使用 `{{ home }}/.local/share/mise/shims/alacritty`，其中 home 由 chezmoi 模板渲染。
-- `.chezmoiexternal.toml.tmpl` 不再下载 upstream Alacritty.desktop，避免覆盖本地条目及额外 GitHub API 请求。
 - `dotfiles/dot_config/environment.d/10-mise.conf` 仍保留，但修复不依赖当前图形会话是否加载它。
 
 前提是 mise 已安装 Alacritty，并存在 `~/.local/share/mise/shims/alacritty`。缺失时执行 `mise install cargo:alacritty`、`mise reshim`。快捷键是 **Super+T / Super+D**，不是 Ctrl+D。

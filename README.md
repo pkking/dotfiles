@@ -28,7 +28,7 @@
 - [x] Skills: [skillshare](https://github.com/runkids/skillshare) for cross-tool AI skill sync
 
 ### Dotfile management: [chezmoi](https://www.chezmoi.io/)
-- [x] External tools auto-installed: mise, oh-my-zsh, monaspace fonts, skillshare, lazyssh, yazi, zellij
+- [x] Pinned tools and fonts installed by chezmoi lifecycle script: mise, Monaspace fonts, skillshare, lazyssh, yazi, zellij
 - [x] Alacritty desktop entry: local chezmoi template using the stable mise shim, independent of the compositor's PATH
 - [x] Encryption: age-encrypted files for personal tokens. The `backup/` directory is outside the chezmoi source root (`.chezmoiroot` = `dotfiles/`) and is never applied by `chezmoi apply`.
 

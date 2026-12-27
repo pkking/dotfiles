@@ -1,0 +1,124 @@
+{{- $os := .chezmoi.os -}}
+{{- $arch := .chezmoi.arch -}}
+{{- $mise := index .externals.mise $os $arch -}}
+{{- $skillshare := index .externals.skillshare $os $arch -}}
+{{- $lazyssh := index .externals.lazyssh $os $arch -}}
+{{- $yazi := index .externals.yazi $os $arch -}}
+{{- $zellij := index .externals.zellij $os $arch -}}
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Checksums are rendered from .chezmoidata.toml so pin changes trigger this script.
+# mise: {{ $mise.sha256 }}
+# skillshare: {{ $skillshare.sha256 }}
+# lazyssh: {{ $lazyssh.sha256 }}
+# yazi: {{ $yazi.sha256 }}
+# zellij: {{ $zellij.sha256 }}
+# monaspace: {{ .externals.monaspace.sha256 }}
+{{- range $name, $external := .externals }}
+{{- if ne $name "monaspace" }}
+{{- range $osName, $platforms := $external }}
+{{- if kindIs "map" $platforms }}
+{{- range $archName, $asset := $platforms }}
+# pinned {{ $name }} {{ $osName }}/{{ $archName }}: {{ $asset.sha256 }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/chezmoi-externals"
+mkdir -p "$state_dir"
+
+verify_sha256() {
+    local file="$1"
+    local expected="$2"
+    if command -v sha256sum >/dev/null 2>&1; then
+        printf '%s  %s\n' "$expected" "$file" | sha256sum -c - >/dev/null
+    else
+        printf '%s  %s\n' "$expected" "$file" | shasum -a 256 -c - >/dev/null
+    fi
+}
+
+install_binary() {
+    local name="$1"
+    local url="$2"
+    local checksum="$3"
+    local target="$4"
+    local member="$5"
+    local format="$6"
+    local stamp="$state_dir/$name.sha256"
+
+    if [[ -x "$target" && -f "$stamp" ]] && [[ "$(<"$stamp")" == "$checksum" ]]; then
+        return 0
+    fi
+
+    local work_dir
+    work_dir="$(mktemp -d)"
+    trap 'rm -rf "$work_dir"' RETURN
+    local archive="$work_dir/archive"
+    curl -fsSL "$url" -o "$archive"
+    verify_sha256 "$archive" "$checksum"
+    mkdir -p "$(dirname "$target")"
+    case "$format" in
+        tar.gz) tar -xzf "$archive" -C "$work_dir" "$member" ;;
+        zip) unzip -p "$archive" "$member" > "$work_dir/binary" ;;
+        *) printf 'Unsupported archive format: %s\n' "$format" >&2; return 1 ;;
+    esac
+    local extracted="$work_dir/$member"
+    if [[ "$format" == zip ]]; then
+        extracted="$work_dir/binary"
+    fi
+    local staged_target="${target}.tmp.$$"
+    install -m 0755 "$extracted" "$staged_target"
+    mv -f "$staged_target" "$target"
+    printf '%s\n' "$checksum" > "$stamp"
+    rm -rf "$work_dir"
+    trap - RETURN
+}
+
+install_fonts() {
+    local url="$1"
+    local checksum="$2"
+    local target="$HOME/.local/share/fonts"
+    local stamp="$state_dir/monaspace.sha256"
+
+    if [[ -d "$target" && -f "$stamp" ]] && [[ "$(<"$stamp")" == "$checksum" ]]; then
+        return 0
+    fi
+
+    local work_dir
+    work_dir="$(mktemp -d)"
+    trap 'rm -rf "$work_dir"' RETURN
+    local archive="$work_dir/monaspace.zip"
+    curl -fsSL "$url" -o "$archive"
+    verify_sha256 "$archive" "$checksum"
+    mkdir -p "$target" "$work_dir/extracted"
+    unzip -q "$archive" -d "$work_dir/extracted"
+    cp -R "$work_dir/extracted/." "$target/"
+    if command -v fc-cache >/dev/null 2>&1; then
+        fc-cache -f
+    fi
+    printf '%s\n' "$checksum" > "$stamp"
+    rm -rf "$work_dir"
+    trap - RETURN
+}
+
+install_binary mise \
+    'https://github.com/jdx/mise/releases/download/{{ .externals.mise.version }}/{{ $mise.asset }}' \
+    '{{ $mise.sha256 }}' "$HOME/.local/bin/mise" 'mise/bin/mise' tar.gz
+install_binary skillshare \
+    'https://github.com/runkids/skillshare/releases/download/{{ .externals.skillshare.version }}/{{ $skillshare.asset }}' \
+    '{{ $skillshare.sha256 }}' "$HOME/.local/bin/skillshare" skillshare tar.gz
+install_binary lazyssh \
+    'https://github.com/Adembc/lazyssh/releases/download/{{ .externals.lazyssh.version }}/{{ $lazyssh.asset }}' \
+    '{{ $lazyssh.sha256 }}' "$HOME/.local/bin/lazyssh" lazyssh tar.gz
+install_binary yazi \
+    'https://github.com/sxyazi/yazi/releases/download/{{ .externals.yazi.version }}/{{ $yazi.asset }}' \
+    '{{ $yazi.sha256 }}' "$HOME/.local/bin/yazi" '{{ $yazi.path }}' zip
+install_binary zellij \
+    'https://github.com/zellij-org/zellij/releases/download/{{ .externals.zellij.version }}/{{ $zellij.asset }}' \
+    '{{ $zellij.sha256 }}' "$HOME/.local/bin/zellij" zellij tar.gz
+install_fonts \
+    'https://github.com/githubnext/monaspace/releases/download/{{ .externals.monaspace.version }}/{{ .externals.monaspace.asset }}' \
+    '{{ .externals.monaspace.sha256 }}'
