@@ -19,5 +19,8 @@ ignore:
   - '**/.git/**'
 audit:
   block_threshold: CRITICAL
+# Current on-demand context is about 113K tokens; keep a guard above it.
+context_budget:
+  warn_on_demand_tokens: 120000
 tui: false
 preserve_tilde_on_save: true
